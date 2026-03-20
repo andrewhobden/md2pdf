@@ -136,8 +136,16 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                         x_offset += run.content.len() as f32 * run.font_size * 0.5;
                     }
                 }
-                LayoutElementType::HorizontalRule => {
-                    // TODO: Draw horizontal line
+LayoutElementType::HorizontalRule => {
+                    // Draw a horizontal line
+                    let line = printpdf::Line {
+                        points: vec![
+                            (Point::new(Mm(element.rect.x / 72.0 * 25.4), Mm((config.page_height - element.rect.y) / 72.0 * 25.4)), false),
+                            (Point::new(Mm((element.rect.x + element.rect.width) / 72.0 * 25.4), Mm((config.page_height - element.rect.y) / 72.0 * 25.4)), false),
+                        ],
+                        is_closed: false,
+                    };
+                    current_layer.add_line(line);
                 }
             }
         }

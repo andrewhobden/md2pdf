@@ -23,6 +23,8 @@ struct DocumentBuilder {
     code_block_language: Option<String>,
     current_list_items: Vec<Vec<Block>>,
     in_ordered_list: bool,
+    blockquote_blocks: Vec<Block>,
+    in_blockquote: bool,
 }
 
 impl DocumentBuilder {
@@ -39,6 +41,8 @@ impl DocumentBuilder {
             code_block_language: None,
             current_list_items: Vec::new(),
             in_ordered_list: false,
+            blockquote_blocks: Vec::new(),
+            in_blockquote: false,
         }
     }
 
@@ -77,6 +81,10 @@ impl DocumentBuilder {
                     Tag::Item => {
                         // Start a new list item
                     }
+                    Tag::BlockQuote { .. } => {
+                        self.blockquote_blocks.clear();
+                        self.in_blockquote = true;
+                    }
                     _ => {}
                 },
                 End(tag_end) => match tag_end {
@@ -91,7 +99,11 @@ impl DocumentBuilder {
                     TagEnd::Paragraph => {
                         let inlines = std::mem::take(&mut self.current_paragraph);
                         if !inlines.is_empty() {
-                            self.blocks.push(Block::Paragraph(inlines));
+                            if self.in_blockquote {
+                                self.blockquote_blocks.push(Block::Paragraph(inlines));
+                            } else {
+                                self.blocks.push(Block::Paragraph(inlines));
+                            }
                         }
                     }
                     TagEnd::Emphasis => {
@@ -121,6 +133,13 @@ impl DocumentBuilder {
                             self.current_list_items.push(vec![Block::Paragraph(inlines)]);
                         }
                     }
+                    TagEnd::BlockQuote(_) => {
+                        let blocks = std::mem::take(&mut self.blockquote_blocks);
+                        if !blocks.is_empty() {
+                            self.blocks.push(Block::Blockquote(blocks));
+                        }
+                        self.in_blockquote = false;
+                    }
                     _ => {}
                 },
                 Text(text) => {
@@ -144,6 +163,9 @@ impl DocumentBuilder {
                 }
                 SoftBreak | HardBreak => {
                     self.current_paragraph.push(Inline::Break);
+                }
+                Rule => {
+                    self.blocks.push(Block::HorizontalRule);
                 }
                 _ => {}
             }

@@ -234,8 +234,56 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
 
                 current_y += 6.0; // Extra spacing after list
             }
+            Block::Blockquote(blocks) => {
+                // Add a visual indicator for blockquote
+                let font_size = 12.0;
+
+                for block in blocks {
+                    if let Block::Paragraph(inlines) = block {
+                        let text_runs = build_text_runs(inlines, font_size);
+                        let element = LayoutElement {
+                            rect: Rect {
+                                x: config.margin_left + 20.0,
+                                y: current_y,
+                                width: content_width - 40.0,
+                                height: font_size * config.line_height,
+                            },
+                            element_type: LayoutElementType::TextRun(text_runs),
+                        };
+                        pages.last_mut().unwrap().elements.push(element);
+                        current_y += font_size * config.line_height + 4.0;
+                    }
+
+                    // Check if we need a new page
+                    if current_y > config.page_height - config.margin_bottom {
+                        pages.push(Page::new());
+                        current_y = config.margin_top;
+                    }
+                }
+
+                current_y += 8.0; // Extra spacing after blockquote
+            }
+            Block::HorizontalRule => {
+                let element = LayoutElement {
+                    rect: Rect {
+                        x: config.margin_left,
+                        y: current_y,
+                        width: content_width,
+                        height: 2.0,
+                    },
+                    element_type: LayoutElementType::HorizontalRule,
+                };
+                pages.last_mut().unwrap().elements.push(element);
+                current_y += 20.0; // Spacing after horizontal rule
+
+                // Check if we need a new page
+                if current_y > config.page_height - config.margin_bottom {
+                    pages.push(Page::new());
+                    current_y = config.margin_top;
+                }
+            }
             _ => {
-                // TODO: Implement other block types (blockquotes, tables, etc.)
+                // TODO: Implement other block types (tables, etc.)
             }
         }
 
