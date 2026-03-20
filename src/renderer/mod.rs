@@ -4,6 +4,29 @@ use crate::layout::{layout_document, LayoutConfig, LayoutElementType};
 use printpdf::*;
 use std::io::BufWriter;
 
+fn select_font(
+    bold: bool,
+    italic: bool,
+    monospace: bool,
+    regular: &IndirectFontRef,
+    bold_font: &IndirectFontRef,
+    italic_font: &IndirectFontRef,
+    bold_italic_font: &IndirectFontRef,
+    mono_font: &IndirectFontRef,
+) -> IndirectFontRef {
+    if monospace {
+        mono_font.clone()
+    } else if bold && italic {
+        bold_italic_font.clone()
+    } else if bold {
+        bold_font.clone()
+    } else if italic {
+        italic_font.clone()
+    } else {
+        regular.clone()
+    }
+}
+
 pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
     // Create layout
     let config = LayoutConfig::default();
@@ -17,12 +40,21 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
         "Layer 1",
     );
 
-    // Use built-in fonts (for now)
-    let font = doc.add_builtin_font(BuiltinFont::TimesRoman)
+    // Use built-in fonts
+    let font_regular = doc.add_builtin_font(BuiltinFont::TimesRoman)
         .map_err(|e| Error::Pdf(format!("Failed to load font: {:?}", e)))?;
 
     let font_bold = doc.add_builtin_font(BuiltinFont::TimesBold)
         .map_err(|e| Error::Pdf(format!("Failed to load bold font: {:?}", e)))?;
+
+    let font_italic = doc.add_builtin_font(BuiltinFont::TimesItalic)
+        .map_err(|e| Error::Pdf(format!("Failed to load italic font: {:?}", e)))?;
+
+    let font_bold_italic = doc.add_builtin_font(BuiltinFont::TimesBoldItalic)
+        .map_err(|e| Error::Pdf(format!("Failed to load bold italic font: {:?}", e)))?;
+
+    let font_mono = doc.add_builtin_font(BuiltinFont::Courier)
+        .map_err(|e| Error::Pdf(format!("Failed to load monospace font: {:?}", e)))?;
 
     // Render first page
     let mut current_page = initial_page;
@@ -47,9 +79,19 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                     content,
                     font_size,
                     bold,
-                    ..
+                    italic,
+                    monospace,
                 } => {
-                    let selected_font = if *bold { font_bold.clone() } else { font.clone() };
+                    let selected_font = select_font(
+                        *bold,
+                        *italic,
+                        *monospace,
+                        &font_regular,
+                        &font_bold,
+                        &font_italic,
+                        &font_bold_italic,
+                        &font_mono,
+                    );
 
                     // Convert coordinates (PDF uses bottom-left origin)
                     let x_mm = Mm(element.rect.x / 72.0 * 25.4);
@@ -62,6 +104,37 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                         y_mm,
                         &selected_font,
                     );
+                }
+                LayoutElementType::TextRun(runs) => {
+                    let mut x_offset = element.rect.x;
+                    let base_y = element.rect.y;
+
+                    for run in runs {
+                        let selected_font = select_font(
+                            run.bold,
+                            run.italic,
+                            run.monospace,
+                            &font_regular,
+                            &font_bold,
+                            &font_italic,
+                            &font_bold_italic,
+                            &font_mono,
+                        );
+
+                        let x_mm = Mm(x_offset / 72.0 * 25.4);
+                        let y_mm = Mm((config.page_height - base_y - run.font_size) / 72.0 * 25.4);
+
+                        current_layer.use_text(
+                            run.content.clone(),
+                            run.font_size,
+                            x_mm,
+                            y_mm,
+                            &selected_font,
+                        );
+
+                        // Approximate text width (rough estimate)
+                        x_offset += run.content.len() as f32 * run.font_size * 0.5;
+                    }
                 }
                 LayoutElementType::HorizontalRule => {
                     // TODO: Draw horizontal line

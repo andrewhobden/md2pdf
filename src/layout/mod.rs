@@ -55,8 +55,19 @@ pub enum LayoutElementType {
         font_size: f32,
         bold: bool,
         italic: bool,
+        monospace: bool,
     },
+    TextRun(Vec<StyledText>),
     HorizontalRule,
+}
+
+#[derive(Debug, Clone)]
+pub struct StyledText {
+    pub content: String,
+    pub font_size: f32,
+    pub bold: bool,
+    pub italic: bool,
+    pub monospace: bool,
 }
 
 /// Result of laying out a document
@@ -112,6 +123,7 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                         font_size,
                         bold: true,
                         italic: false,
+                        monospace: false,
                     },
                 };
 
@@ -120,7 +132,7 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
             }
             Block::Paragraph(inlines) => {
                 let font_size = 12.0;
-                let text = extract_text(inlines);
+                let text_runs = build_text_runs(inlines, font_size);
                 let element = LayoutElement {
                     rect: Rect {
                         x: config.margin_left,
@@ -128,12 +140,7 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                         width: content_width,
                         height: font_size * config.line_height,
                     },
-                    element_type: LayoutElementType::Text {
-                        content: text,
-                        font_size,
-                        bold: false,
-                        italic: false,
-                    },
+                    element_type: LayoutElementType::TextRun(text_runs),
                 };
 
                 pages.last_mut().unwrap().elements.push(element);
@@ -167,4 +174,46 @@ fn extract_text(inlines: &[crate::document::Inline]) -> String {
             _ => "",
         })
         .collect()
+}
+
+/// Build styled text runs from inline elements
+fn build_text_runs(inlines: &[crate::document::Inline], base_font_size: f32) -> Vec<StyledText> {
+    use crate::document::Inline;
+
+    let mut runs = Vec::new();
+
+    for inline in inlines {
+        match inline {
+            Inline::Text { content, style } => {
+                runs.push(StyledText {
+                    content: content.clone(),
+                    font_size: base_font_size,
+                    bold: style.strong,
+                    italic: style.emphasis,
+                    monospace: style.code,
+                });
+            }
+            Inline::Code(code) => {
+                runs.push(StyledText {
+                    content: code.clone(),
+                    font_size: base_font_size * 0.9,
+                    bold: false,
+                    italic: false,
+                    monospace: true,
+                });
+            }
+            Inline::Break => {
+                runs.push(StyledText {
+                    content: "\n".to_string(),
+                    font_size: base_font_size,
+                    bold: false,
+                    italic: false,
+                    monospace: false,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    runs
 }
