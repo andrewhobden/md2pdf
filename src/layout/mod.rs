@@ -146,8 +146,96 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                 pages.last_mut().unwrap().elements.push(element);
                 current_y += font_size * config.line_height + 8.0;
             }
+            Block::CodeBlock { code, .. } => {
+                let font_size = 10.0;
+                let lines: Vec<&str> = code.lines().collect();
+
+                for line in lines {
+                    let element = LayoutElement {
+                        rect: Rect {
+                            x: config.margin_left + 10.0,
+                            y: current_y,
+                            width: content_width - 20.0,
+                            height: font_size * config.line_height,
+                        },
+                        element_type: LayoutElementType::Text {
+                            content: line.to_string(),
+                            font_size,
+                            bold: false,
+                            italic: false,
+                            monospace: true,
+                        },
+                    };
+
+                    pages.last_mut().unwrap().elements.push(element);
+                    current_y += font_size * config.line_height;
+
+                    // Check if we need a new page
+                    if current_y > config.page_height - config.margin_bottom {
+                        pages.push(Page::new());
+                        current_y = config.margin_top;
+                    }
+                }
+
+                current_y += 10.0; // Extra spacing after code block
+            }
+            Block::List { ordered, items } => {
+                for (idx, item_blocks) in items.iter().enumerate() {
+                    let prefix = if *ordered {
+                        format!("{}. ", idx + 1)
+                    } else {
+                        "• ".to_string()
+                    };
+
+                    // Render the list item prefix
+                    let font_size = 12.0;
+                    let prefix_element = LayoutElement {
+                        rect: Rect {
+                            x: config.margin_left + 10.0,
+                            y: current_y,
+                            width: 30.0,
+                            height: font_size * config.line_height,
+                        },
+                        element_type: LayoutElementType::Text {
+                            content: prefix,
+                            font_size,
+                            bold: false,
+                            italic: false,
+                            monospace: false,
+                        },
+                    };
+                    pages.last_mut().unwrap().elements.push(prefix_element);
+
+                    // Render the list item content
+                    for item_block in item_blocks {
+                        if let Block::Paragraph(inlines) = item_block {
+                            let text_runs = build_text_runs(inlines, font_size);
+                            let element = LayoutElement {
+                                rect: Rect {
+                                    x: config.margin_left + 40.0,
+                                    y: current_y,
+                                    width: content_width - 40.0,
+                                    height: font_size * config.line_height,
+                                },
+                                element_type: LayoutElementType::TextRun(text_runs),
+                            };
+                            pages.last_mut().unwrap().elements.push(element);
+                        }
+                    }
+
+                    current_y += font_size * config.line_height + 4.0;
+
+                    // Check if we need a new page
+                    if current_y > config.page_height - config.margin_bottom {
+                        pages.push(Page::new());
+                        current_y = config.margin_top;
+                    }
+                }
+
+                current_y += 6.0; // Extra spacing after list
+            }
             _ => {
-                // TODO: Implement other block types
+                // TODO: Implement other block types (blockquotes, tables, etc.)
             }
         }
 

@@ -19,6 +19,10 @@ struct DocumentBuilder {
     in_emphasis: bool,
     in_strong: bool,
     in_code: bool,
+    current_code_block: String,
+    code_block_language: Option<String>,
+    current_list_items: Vec<Vec<Block>>,
+    in_ordered_list: bool,
 }
 
 impl DocumentBuilder {
@@ -31,6 +35,10 @@ impl DocumentBuilder {
             in_emphasis: false,
             in_strong: false,
             in_code: false,
+            current_code_block: String::new(),
+            code_block_language: None,
+            current_list_items: Vec::new(),
+            in_ordered_list: false,
         }
     }
 
@@ -53,8 +61,21 @@ impl DocumentBuilder {
                     Tag::Strong => {
                         self.in_strong = true;
                     }
-                    Tag::CodeBlock(_) => {
-                        // Handle code blocks
+                    Tag::CodeBlock(kind) => {
+                        self.current_code_block.clear();
+                        self.code_block_language = match kind {
+                            pulldown_cmark::CodeBlockKind::Fenced(lang) => {
+                                Some(lang.to_string())
+                            }
+                            pulldown_cmark::CodeBlockKind::Indented => None,
+                        };
+                    }
+                    Tag::List(first_item) => {
+                        self.current_list_items.clear();
+                        self.in_ordered_list = first_item.is_some();
+                    }
+                    Tag::Item => {
+                        // Start a new list item
                     }
                     _ => {}
                 },
@@ -79,18 +100,44 @@ impl DocumentBuilder {
                     TagEnd::Strong => {
                         self.in_strong = false;
                     }
+                    TagEnd::CodeBlock => {
+                        let code = std::mem::take(&mut self.current_code_block);
+                        let language = self.code_block_language.take();
+                        self.blocks.push(Block::CodeBlock { language, code });
+                    }
+                    TagEnd::List(_) => {
+                        let items = std::mem::take(&mut self.current_list_items);
+                        if !items.is_empty() {
+                            self.blocks.push(Block::List {
+                                ordered: self.in_ordered_list,
+                                items,
+                            });
+                        }
+                    }
+                    TagEnd::Item => {
+                        // For simplicity, treat each list item as a paragraph
+                        let inlines = std::mem::take(&mut self.current_paragraph);
+                        if !inlines.is_empty() {
+                            self.current_list_items.push(vec![Block::Paragraph(inlines)]);
+                        }
+                    }
                     _ => {}
                 },
                 Text(text) => {
-                    let style = InlineStyle {
-                        emphasis: self.in_emphasis,
-                        strong: self.in_strong,
-                        code: self.in_code,
-                    };
-                    self.current_paragraph.push(Inline::Text {
-                        content: text.to_string(),
-                        style,
-                    });
+                    if !self.current_code_block.is_empty() || self.code_block_language.is_some() {
+                        // Accumulate code block content
+                        self.current_code_block.push_str(&text);
+                    } else {
+                        let style = InlineStyle {
+                            emphasis: self.in_emphasis,
+                            strong: self.in_strong,
+                            code: self.in_code,
+                        };
+                        self.current_paragraph.push(Inline::Text {
+                            content: text.to_string(),
+                            style,
+                        });
+                    }
                 }
                 Code(code) => {
                     self.current_paragraph.push(Inline::Code(code.to_string()));
