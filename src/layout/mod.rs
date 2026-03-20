@@ -1,0 +1,170 @@
+mod geometry;
+
+pub use geometry::*;
+
+use crate::document::Document;
+
+/// Layout configuration
+#[derive(Debug, Clone)]
+pub struct LayoutConfig {
+    pub page_width: f32,
+    pub page_height: f32,
+    pub margin_top: f32,
+    pub margin_bottom: f32,
+    pub margin_left: f32,
+    pub margin_right: f32,
+    pub line_height: f32,
+}
+
+impl Default for LayoutConfig {
+    fn default() -> Self {
+        // A4 page size in points (72 points per inch)
+        Self {
+            page_width: 595.0,   // 8.27 inches
+            page_height: 842.0,  // 11.69 inches
+            margin_top: 72.0,    // 1 inch
+            margin_bottom: 72.0,
+            margin_left: 72.0,
+            margin_right: 72.0,
+            line_height: 1.2,
+        }
+    }
+}
+
+impl LayoutConfig {
+    pub fn content_width(&self) -> f32 {
+        self.page_width - self.margin_left - self.margin_right
+    }
+
+    pub fn content_height(&self) -> f32 {
+        self.page_height - self.margin_top - self.margin_bottom
+    }
+}
+
+/// A positioned element on a page
+#[derive(Debug, Clone)]
+pub struct LayoutElement {
+    pub rect: Rect,
+    pub element_type: LayoutElementType,
+}
+
+#[derive(Debug, Clone)]
+pub enum LayoutElementType {
+    Text {
+        content: String,
+        font_size: f32,
+        bold: bool,
+        italic: bool,
+    },
+    HorizontalRule,
+}
+
+/// Result of laying out a document
+#[derive(Debug)]
+pub struct Layout {
+    pub pages: Vec<Page>,
+    pub config: LayoutConfig,
+}
+
+#[derive(Debug)]
+pub struct Page {
+    pub elements: Vec<LayoutElement>,
+}
+
+impl Page {
+    pub fn new() -> Self {
+        Self {
+            elements: Vec::new(),
+        }
+    }
+}
+
+/// Layout engine - converts document AST to positioned elements
+pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
+    let mut pages = vec![Page::new()];
+    let mut current_y = config.margin_top;
+    let content_width = config.content_width();
+
+    for block in &document.blocks {
+        use crate::document::Block;
+
+        match block {
+            Block::Heading { level, content } => {
+                let font_size = match level {
+                    1 => 24.0,
+                    2 => 20.0,
+                    3 => 16.0,
+                    4 => 14.0,
+                    5 => 12.0,
+                    _ => 10.0,
+                };
+
+                let text = extract_text(content);
+                let element = LayoutElement {
+                    rect: Rect {
+                        x: config.margin_left,
+                        y: current_y,
+                        width: content_width,
+                        height: font_size * config.line_height,
+                    },
+                    element_type: LayoutElementType::Text {
+                        content: text,
+                        font_size,
+                        bold: true,
+                        italic: false,
+                    },
+                };
+
+                pages.last_mut().unwrap().elements.push(element);
+                current_y += font_size * config.line_height + 10.0;
+            }
+            Block::Paragraph(inlines) => {
+                let font_size = 12.0;
+                let text = extract_text(inlines);
+                let element = LayoutElement {
+                    rect: Rect {
+                        x: config.margin_left,
+                        y: current_y,
+                        width: content_width,
+                        height: font_size * config.line_height,
+                    },
+                    element_type: LayoutElementType::Text {
+                        content: text,
+                        font_size,
+                        bold: false,
+                        italic: false,
+                    },
+                };
+
+                pages.last_mut().unwrap().elements.push(element);
+                current_y += font_size * config.line_height + 8.0;
+            }
+            _ => {
+                // TODO: Implement other block types
+            }
+        }
+
+        // Check if we need a new page
+        if current_y > config.page_height - config.margin_bottom {
+            pages.push(Page::new());
+            current_y = config.margin_top;
+        }
+    }
+
+    Layout { pages, config }
+}
+
+/// Extract plain text from inline elements (simplified for now)
+fn extract_text(inlines: &[crate::document::Inline]) -> String {
+    use crate::document::Inline;
+
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Text { content, .. } => content.as_str(),
+            Inline::Code(code) => code.as_str(),
+            Inline::Break => "\n",
+            _ => "",
+        })
+        .collect()
+}
