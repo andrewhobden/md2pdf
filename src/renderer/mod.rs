@@ -150,6 +150,11 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                             0.52
                         };
 
+                        // Accumulate text for current line to render as single string
+                        let mut line_text = String::new();
+                        let mut line_start_x = x_offset;
+                        let mut line_start_y = current_y;
+
                         // Split text into words for wrapping
                         let words: Vec<&str> = run.content.split_inclusive(|c: char| c.is_whitespace()).collect();
 
@@ -159,23 +164,45 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
 
                             // Check if word fits on current line
                             if x_offset + word_width > max_x && x_offset > element.rect.x {
+                                // Render accumulated text for current line
+                                if !line_text.is_empty() {
+                                    let x_mm = Mm(line_start_x / 72.0 * 25.4);
+                                    let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
+
+                                    current_layer.use_text(
+                                        line_text.clone(),
+                                        run.font_size,
+                                        x_mm,
+                                        y_mm,
+                                        &selected_font,
+                                    );
+                                    line_text.clear();
+                                }
+
                                 // Wrap to next line
                                 x_offset = element.rect.x;
                                 current_y += line_height;
+                                line_start_x = x_offset;
+                                line_start_y = current_y;
                             }
 
-                            let x_mm = Mm(x_offset / 72.0 * 25.4);
-                            let y_mm = Mm((config.page_height - current_y - run.font_size) / 72.0 * 25.4);
+                            // Add word to current line
+                            line_text.push_str(word);
+                            x_offset += word_width;
+                        }
+
+                        // Render any remaining text for this run
+                        if !line_text.is_empty() {
+                            let x_mm = Mm(line_start_x / 72.0 * 25.4);
+                            let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
 
                             current_layer.use_text(
-                                word.to_string(),
+                                line_text,
                                 run.font_size,
                                 x_mm,
                                 y_mm,
                                 &selected_font,
                             );
-
-                            x_offset += word_width;
                         }
                     }
                 }
