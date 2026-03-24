@@ -25,6 +25,11 @@ struct DocumentBuilder {
     in_ordered_list: bool,
     blockquote_blocks: Vec<Block>,
     in_blockquote: bool,
+    table_headers: Vec<Vec<Inline>>,
+    table_rows: Vec<Vec<Vec<Inline>>>,
+    current_table_row: Vec<Vec<Inline>>,
+    in_table: bool,
+    in_table_head: bool,
 }
 
 impl DocumentBuilder {
@@ -43,6 +48,11 @@ impl DocumentBuilder {
             in_ordered_list: false,
             blockquote_blocks: Vec::new(),
             in_blockquote: false,
+            table_headers: Vec::new(),
+            table_rows: Vec::new(),
+            current_table_row: Vec::new(),
+            in_table: false,
+            in_table_head: false,
         }
     }
 
@@ -84,6 +94,20 @@ impl DocumentBuilder {
                     Tag::BlockQuote { .. } => {
                         self.blockquote_blocks.clear();
                         self.in_blockquote = true;
+                    }
+                    Tag::Table(_) => {
+                        self.table_headers.clear();
+                        self.table_rows.clear();
+                        self.in_table = true;
+                    }
+                    Tag::TableHead => {
+                        self.in_table_head = true;
+                    }
+                    Tag::TableRow => {
+                        self.current_table_row.clear();
+                    }
+                    Tag::TableCell => {
+                        self.current_paragraph.clear();
                     }
                     _ => {}
                 },
@@ -139,6 +163,36 @@ impl DocumentBuilder {
                             self.blocks.push(Block::Blockquote(blocks));
                         }
                         self.in_blockquote = false;
+                    }
+                    TagEnd::Table => {
+                        let headers = std::mem::take(&mut self.table_headers);
+                        let rows = std::mem::take(&mut self.table_rows);
+                        if !headers.is_empty() {
+                            self.blocks.push(Block::Table { headers, rows });
+                        }
+                        self.in_table = false;
+                    }
+                    TagEnd::TableHead => {
+                        self.in_table_head = false;
+                    }
+                    TagEnd::TableRow => {
+                        let row = std::mem::take(&mut self.current_table_row);
+                        if !row.is_empty() {
+                            if self.in_table_head {
+                                self.table_headers = row;
+                            } else {
+                                self.table_rows.push(row);
+                            }
+                        }
+                    }
+                    TagEnd::TableCell => {
+                        let cell = std::mem::take(&mut self.current_paragraph);
+                        if !cell.is_empty() {
+                            self.current_table_row.push(cell);
+                        } else {
+                            // Empty cell
+                            self.current_table_row.push(Vec::new());
+                        }
                     }
                     _ => {}
                 },

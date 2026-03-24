@@ -282,8 +282,74 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                     current_y = config.margin_top;
                 }
             }
-            _ => {
-                // TODO: Implement other block types (tables, etc.)
+            Block::Table { headers, rows } => {
+                let font_size = 10.0;
+                let cell_padding = 4.0;
+                let border_width = 1.0;
+
+                // Calculate column widths (equal width for simplicity)
+                let num_columns = headers.len().max(
+                    rows.iter().map(|r| r.len()).max().unwrap_or(0)
+                );
+
+                if num_columns == 0 {
+                    continue;
+                }
+
+                let table_width = content_width - 20.0;
+                let column_width = table_width / num_columns as f32;
+
+                // Render header row
+                let mut x_offset = config.margin_left + 10.0;
+
+                for header_cell in headers.iter() {
+                    let text_runs = build_text_runs(header_cell, font_size);
+                    let element = LayoutElement {
+                        rect: Rect {
+                            x: x_offset + cell_padding,
+                            y: current_y + cell_padding,
+                            width: column_width - cell_padding * 2.0,
+                            height: font_size * config.line_height,
+                        },
+                        element_type: LayoutElementType::TextRun(text_runs),
+                    };
+                    pages.last_mut().unwrap().elements.push(element);
+
+                    x_offset += column_width;
+                }
+
+                current_y += font_size * config.line_height + cell_padding * 2.0 + border_width;
+
+                // Render data rows
+                for row in rows {
+                    x_offset = config.margin_left + 10.0;
+
+                    for cell in row.iter().take(num_columns) {
+                        let text_runs = build_text_runs(cell, font_size);
+                        let element = LayoutElement {
+                            rect: Rect {
+                                x: x_offset + cell_padding,
+                                y: current_y + cell_padding,
+                                width: column_width - cell_padding * 2.0,
+                                height: font_size * config.line_height,
+                            },
+                            element_type: LayoutElementType::TextRun(text_runs),
+                        };
+                        pages.last_mut().unwrap().elements.push(element);
+
+                        x_offset += column_width;
+                    }
+
+                    current_y += font_size * config.line_height + cell_padding * 2.0 + border_width;
+
+                    // Check if we need a new page
+                    if current_y > config.page_height - config.margin_bottom {
+                        pages.push(Page::new());
+                        current_y = config.margin_top;
+                    }
+                }
+
+                current_y += 10.0; // Extra spacing after table
             }
         }
 
