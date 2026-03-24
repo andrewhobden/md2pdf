@@ -28,6 +28,24 @@ fn select_font(
     }
 }
 
+/// Calculate the actual width of a word, accounting for space character widths
+fn calculate_word_width(word: &str, font_size: f32, char_width_factor: f32) -> f32 {
+    let mut width = 0.0;
+    let space_factor = 0.35; // Space characters are narrower than regular characters
+
+    for ch in word.chars() {
+        if ch.is_whitespace() {
+            // Spaces are narrower
+            width += font_size * space_factor;
+        } else {
+            // Regular characters use the provided factor
+            width += font_size * char_width_factor;
+        }
+    }
+
+    width
+}
+
 pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
     // Create layout
     let config = LayoutConfig::default();
@@ -136,7 +154,8 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                         let words: Vec<&str> = run.content.split_inclusive(|c: char| c.is_whitespace()).collect();
 
                         for word in words {
-                            let word_width = word.len() as f32 * run.font_size * char_width_factor;
+                            // Calculate word width accounting for space character width
+                            let word_width = calculate_word_width(word, run.font_size, char_width_factor);
 
                             // Check if word fits on current line
                             if x_offset + word_width > max_x && x_offset > element.rect.x {
