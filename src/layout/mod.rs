@@ -165,18 +165,27 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                     }
                 } else {
                     let text_runs = build_text_runs(inlines, font_size);
+
+                    // Calculate actual height needed for multi-line text
+                    let text_height = calculate_text_height(
+                        &text_runs,
+                        font_size,
+                        content_width,
+                        config.line_height,
+                    );
+
                     let element = LayoutElement {
                         rect: Rect {
                             x: config.margin_left,
                             y: current_y,
                             width: content_width,
-                            height: font_size * config.line_height,
+                            height: text_height,
                         },
                         element_type: LayoutElementType::TextRun(text_runs),
                     };
 
                     pages.last_mut().unwrap().elements.push(element);
-                    current_y += font_size * config.line_height + 8.0;
+                    current_y += text_height + 8.0;
                 }
             }
             Block::CodeBlock { code, .. } => {
@@ -240,15 +249,26 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                     pages.last_mut().unwrap().elements.push(prefix_element);
 
                     // Render the list item content
+                    let mut item_height = font_size * config.line_height;
                     for item_block in item_blocks {
                         if let Block::Paragraph(inlines) = item_block {
                             let text_runs = build_text_runs(inlines, font_size);
+
+                            // Calculate actual height for list item text
+                            let text_height = calculate_text_height(
+                                &text_runs,
+                                font_size,
+                                content_width - 40.0,
+                                config.line_height,
+                            );
+                            item_height = item_height.max(text_height);
+
                             let element = LayoutElement {
                                 rect: Rect {
                                     x: config.margin_left + 40.0,
                                     y: current_y,
                                     width: content_width - 40.0,
-                                    height: font_size * config.line_height,
+                                    height: text_height,
                                 },
                                 element_type: LayoutElementType::TextRun(text_runs),
                             };
@@ -256,7 +276,7 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                         }
                     }
 
-                    current_y += font_size * config.line_height + 4.0;
+                    current_y += item_height + 4.0;
 
                     // Check if we need a new page
                     if current_y > config.page_height - config.margin_bottom {
@@ -274,17 +294,26 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                 for block in blocks {
                     if let Block::Paragraph(inlines) = block {
                         let text_runs = build_text_runs(inlines, font_size);
+
+                        // Calculate actual height for blockquote text
+                        let text_height = calculate_text_height(
+                            &text_runs,
+                            font_size,
+                            content_width - 40.0,
+                            config.line_height,
+                        );
+
                         let element = LayoutElement {
                             rect: Rect {
                                 x: config.margin_left + 20.0,
                                 y: current_y,
                                 width: content_width - 40.0,
-                                height: font_size * config.line_height,
+                                height: text_height,
                             },
                             element_type: LayoutElementType::TextRun(text_runs),
                         };
                         pages.last_mut().unwrap().elements.push(element);
-                        current_y += font_size * config.line_height + 4.0;
+                        current_y += text_height + 4.0;
                     }
 
                     // Check if we need a new page
@@ -334,15 +363,26 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
 
                 // Render header row
                 let mut x_offset = config.margin_left + 10.0;
+                let mut max_row_height = font_size * config.line_height;
 
                 for header_cell in headers.iter() {
                     let text_runs = build_text_runs(header_cell, font_size);
+
+                    // Calculate height for this cell
+                    let cell_height = calculate_text_height(
+                        &text_runs,
+                        font_size,
+                        column_width - cell_padding * 2.0,
+                        config.line_height,
+                    );
+                    max_row_height = max_row_height.max(cell_height);
+
                     let element = LayoutElement {
                         rect: Rect {
                             x: x_offset + cell_padding,
                             y: current_y + cell_padding,
                             width: column_width - cell_padding * 2.0,
-                            height: font_size * config.line_height,
+                            height: cell_height,
                         },
                         element_type: LayoutElementType::TextRun(text_runs),
                     };
@@ -351,20 +391,31 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                     x_offset += column_width;
                 }
 
-                current_y += font_size * config.line_height + cell_padding * 2.0 + border_width;
+                current_y += max_row_height + cell_padding * 2.0 + border_width;
 
                 // Render data rows
                 for row in rows {
                     x_offset = config.margin_left + 10.0;
+                    let mut row_height = font_size * config.line_height;
 
                     for cell in row.iter().take(num_columns) {
                         let text_runs = build_text_runs(cell, font_size);
+
+                        // Calculate height for this cell
+                        let cell_height = calculate_text_height(
+                            &text_runs,
+                            font_size,
+                            column_width - cell_padding * 2.0,
+                            config.line_height,
+                        );
+                        row_height = row_height.max(cell_height);
+
                         let element = LayoutElement {
                             rect: Rect {
                                 x: x_offset + cell_padding,
                                 y: current_y + cell_padding,
                                 width: column_width - cell_padding * 2.0,
-                                height: font_size * config.line_height,
+                                height: cell_height,
                             },
                             element_type: LayoutElementType::TextRun(text_runs),
                         };
@@ -373,7 +424,7 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                         x_offset += column_width;
                     }
 
-                    current_y += font_size * config.line_height + cell_padding * 2.0 + border_width;
+                    current_y += row_height + cell_padding * 2.0 + border_width;
 
                     // Check if we need a new page
                     if current_y > config.page_height - config.margin_bottom {
@@ -409,6 +460,46 @@ fn extract_text(inlines: &[crate::document::Inline]) -> String {
             _ => "",
         })
         .collect()
+}
+
+/// Calculate the actual height required for text runs with word wrapping
+pub fn calculate_text_height(
+    runs: &[StyledText],
+    base_font_size: f32,
+    max_width: f32,
+    line_height_multiplier: f32,
+) -> f32 {
+    let mut total_lines = 1.0;
+    let mut current_line_width = 0.0;
+
+    for run in runs {
+        let char_width_factor = if run.monospace {
+            0.6
+        } else if run.bold {
+            0.55
+        } else {
+            0.52
+        };
+
+        // Split text into words (same logic as renderer)
+        let words: Vec<&str> = run.content
+            .split_inclusive(|c: char| c.is_whitespace())
+            .collect();
+
+        for word in words {
+            let word_width = word.len() as f32 * run.font_size * char_width_factor;
+
+            // Check if word fits on current line
+            if current_line_width + word_width > max_width && current_line_width > 0.0 {
+                total_lines += 1.0;
+                current_line_width = word_width;
+            } else {
+                current_line_width += word_width;
+            }
+        }
+    }
+
+    base_font_size * line_height_multiplier * total_lines
 }
 
 /// Build styled text runs from inline elements
