@@ -108,7 +108,9 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                 }
                 LayoutElementType::TextRun(runs) => {
                     let mut x_offset = element.rect.x;
-                    let base_y = element.rect.y;
+                    let mut current_y = element.rect.y;
+                    let max_x = element.rect.x + element.rect.width;
+                    let line_height = 14.4; // 12pt * 1.2 line height
 
                     for run in runs {
                         let selected_font = select_font(
@@ -122,27 +124,40 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                             &font_mono,
                         );
 
-                        let x_mm = Mm(x_offset / 72.0 * 25.4);
-                        let y_mm = Mm((config.page_height - base_y - run.font_size) / 72.0 * 25.4);
-
-                        current_layer.use_text(
-                            run.content.clone(),
-                            run.font_size,
-                            x_mm,
-                            y_mm,
-                            &selected_font,
-                        );
-
-                        // Better text width estimation based on font type
                         let char_width_factor = if run.monospace {
-                            0.6 // Courier monospace
+                            0.6
                         } else if run.bold {
-                            0.55 // Times Bold slightly wider
+                            0.55
                         } else {
-                            0.52 // Times Roman average
+                            0.52
                         };
 
-                        x_offset += run.content.len() as f32 * run.font_size * char_width_factor;
+                        // Split text into words for wrapping
+                        let words: Vec<&str> = run.content.split_inclusive(|c: char| c.is_whitespace()).collect();
+
+                        for word in words {
+                            let word_width = word.len() as f32 * run.font_size * char_width_factor;
+
+                            // Check if word fits on current line
+                            if x_offset + word_width > max_x && x_offset > element.rect.x {
+                                // Wrap to next line
+                                x_offset = element.rect.x;
+                                current_y += line_height;
+                            }
+
+                            let x_mm = Mm(x_offset / 72.0 * 25.4);
+                            let y_mm = Mm((config.page_height - current_y - run.font_size) / 72.0 * 25.4);
+
+                            current_layer.use_text(
+                                word.to_string(),
+                                run.font_size,
+                                x_mm,
+                                y_mm,
+                                &selected_font,
+                            );
+
+                            x_offset += word_width;
+                        }
                     }
                 }
                 LayoutElementType::HorizontalRule => {
