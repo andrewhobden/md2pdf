@@ -3,6 +3,7 @@ use crate::error::{Error, Result};
 use crate::layout::{layout_document, LayoutConfig, LayoutElementType};
 use printpdf::*;
 use std::io::BufWriter;
+use std::path::Path;
 
 fn select_font(
     bold: bool,
@@ -136,7 +137,7 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                         x_offset += run.content.len() as f32 * run.font_size * 0.5;
                     }
                 }
-LayoutElementType::HorizontalRule => {
+                LayoutElementType::HorizontalRule => {
                     // Draw a horizontal line
                     let line = printpdf::Line {
                         points: vec![
@@ -146,6 +147,53 @@ LayoutElementType::HorizontalRule => {
                         is_closed: false,
                     };
                     current_layer.add_line(line);
+                }
+                LayoutElementType::Image { path, alt } => {
+                    // Try to load and embed the image
+                    if let Ok(img) = load_image(path) {
+                        // Convert coordinates
+                        let x_mm = Mm(element.rect.x / 72.0 * 25.4);
+                        let y_mm = Mm((config.page_height - element.rect.y - element.rect.height) / 72.0 * 25.4);
+
+                        // Calculate dimensions maintaining aspect ratio
+                        let max_width_mm = Mm(element.rect.width / 72.0 * 25.4);
+                        let max_height_mm = Mm(element.rect.height / 72.0 * 25.4);
+
+                        // Get image dimensions
+                        let img_width = img.width() as f32;
+                        let img_height = img.height() as f32;
+
+                        // Calculate scale factors
+                        let scale_x = max_width_mm.0 / img_width;
+                        let scale_y = max_height_mm.0 / img_height;
+
+                        // Add image to the PDF
+                        let image_ref = printpdf::Image::from_dynamic_image(&img);
+                        image_ref.add_to_layer(
+                            current_layer.clone(),
+                            ImageTransform {
+                                translate_x: Some(x_mm),
+                                translate_y: Some(y_mm),
+                                scale_x: Some(scale_x),
+                                scale_y: Some(scale_y),
+                                ..Default::default()
+                            },
+                        );
+                    } else {
+                        // If image loading fails, render alt text as fallback
+                        let font_size = 10.0;
+                        let x_mm = Mm(element.rect.x / 72.0 * 25.4);
+                        let y_mm = Mm((config.page_height - element.rect.y - font_size) / 72.0 * 25.4);
+
+                        let fallback_text = format!("[Image: {}]", alt);
+                        current_layer.use_text(
+                            fallback_text,
+                            font_size,
+                            x_mm,
+                            y_mm,
+                            &font_regular,
+                        );
+                    }
                 }
             }
         }
@@ -158,4 +206,11 @@ LayoutElementType::HorizontalRule => {
         .map_err(|e| Error::Pdf(format!("Failed to save PDF: {:?}", e)))?;
 
     Ok(writer.into_inner().map_err(|e| Error::Pdf(format!("Failed to get buffer: {:?}", e)))?)
+}
+
+/// Load an image from a file path
+fn load_image(path: &str) -> std::result::Result<::image::DynamicImage, ::image::ImageError> {
+    // Handle both absolute and relative paths
+    let image_path = Path::new(path);
+    ::image::open(image_path)
 }

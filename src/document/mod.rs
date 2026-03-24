@@ -30,6 +30,8 @@ struct DocumentBuilder {
     current_table_row: Vec<Vec<Inline>>,
     in_table: bool,
     in_table_head: bool,
+    current_image_url: Option<String>,
+    current_image_alt: String,
 }
 
 impl DocumentBuilder {
@@ -53,6 +55,8 @@ impl DocumentBuilder {
             current_table_row: Vec::new(),
             in_table: false,
             in_table_head: false,
+            current_image_url: None,
+            current_image_alt: String::new(),
         }
     }
 
@@ -108,6 +112,10 @@ impl DocumentBuilder {
                     }
                     Tag::TableCell => {
                         self.current_paragraph.clear();
+                    }
+                    Tag::Image { dest_url, .. } => {
+                        self.current_image_url = Some(dest_url.to_string());
+                        self.current_image_alt.clear();
                     }
                     _ => {}
                 },
@@ -194,12 +202,21 @@ impl DocumentBuilder {
                             self.current_table_row.push(Vec::new());
                         }
                     }
+                    TagEnd::Image => {
+                        if let Some(url) = self.current_image_url.take() {
+                            let alt = std::mem::take(&mut self.current_image_alt);
+                            self.current_paragraph.push(Inline::Image { url, alt });
+                        }
+                    }
                     _ => {}
                 },
                 Text(text) => {
                     if !self.current_code_block.is_empty() || self.code_block_language.is_some() {
                         // Accumulate code block content
                         self.current_code_block.push_str(&text);
+                    } else if self.current_image_url.is_some() {
+                        // Accumulate image alt text
+                        self.current_image_alt.push_str(&text);
                     } else {
                         let style = InlineStyle {
                             emphasis: self.in_emphasis,

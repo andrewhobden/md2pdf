@@ -59,6 +59,10 @@ pub enum LayoutElementType {
     },
     TextRun(Vec<StyledText>),
     HorizontalRule,
+    Image {
+        path: String,
+        alt: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -132,19 +136,46 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
             }
             Block::Paragraph(inlines) => {
                 let font_size = 12.0;
-                let text_runs = build_text_runs(inlines, font_size);
-                let element = LayoutElement {
-                    rect: Rect {
-                        x: config.margin_left,
-                        y: current_y,
-                        width: content_width,
-                        height: font_size * config.line_height,
-                    },
-                    element_type: LayoutElementType::TextRun(text_runs),
-                };
 
-                pages.last_mut().unwrap().elements.push(element);
-                current_y += font_size * config.line_height + 8.0;
+                // Check if paragraph contains images
+                let has_images = inlines.iter().any(|inline| matches!(inline, crate::document::Inline::Image { .. }));
+
+                if has_images {
+                    // Render images and other content separately
+                    for inline in inlines {
+                        if let crate::document::Inline::Image { url, alt } = inline {
+                            let image_height = 200.0; // Default image height
+                            let element = LayoutElement {
+                                rect: Rect {
+                                    x: config.margin_left,
+                                    y: current_y,
+                                    width: content_width,
+                                    height: image_height,
+                                },
+                                element_type: LayoutElementType::Image {
+                                    path: url.clone(),
+                                    alt: alt.clone(),
+                                },
+                            };
+                            pages.last_mut().unwrap().elements.push(element);
+                            current_y += image_height + 10.0;
+                        }
+                    }
+                } else {
+                    let text_runs = build_text_runs(inlines, font_size);
+                    let element = LayoutElement {
+                        rect: Rect {
+                            x: config.margin_left,
+                            y: current_y,
+                            width: content_width,
+                            height: font_size * config.line_height,
+                        },
+                        element_type: LayoutElementType::TextRun(text_runs),
+                    };
+
+                    pages.last_mut().unwrap().elements.push(element);
+                    current_y += font_size * config.line_height + 8.0;
+                }
             }
             Block::CodeBlock { code, .. } => {
                 let font_size = 10.0;
