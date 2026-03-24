@@ -5,6 +5,7 @@ mod tests;
 pub use geometry::*;
 
 use crate::document::Document;
+use crate::fonts::FontMetrics;
 
 /// Layout configuration
 #[derive(Debug, Clone)]
@@ -462,22 +463,17 @@ fn extract_text(inlines: &[crate::document::Inline]) -> String {
         .collect()
 }
 
-/// Calculate the actual width of a word, accounting for space character widths
-fn calculate_word_width(word: &str, font_size: f32, char_width_factor: f32) -> f32 {
-    let mut width = 0.0;
-    let space_factor = 0.35; // Space characters are narrower than regular characters
-
-    for ch in word.chars() {
-        if ch.is_whitespace() {
-            // Spaces are narrower
-            width += font_size * space_factor;
-        } else {
-            // Regular characters use the provided factor
-            width += font_size * char_width_factor;
-        }
+/// Calculate exact word width using Adobe Font Metrics data
+fn calculate_word_width_exact(word: &str, font_size: f32, monospace: bool) -> f32 {
+    if monospace {
+        // Courier: all characters are 600 units
+        return word.len() as f32 * font_size * 0.6;
     }
 
-    width
+    // Use exact Times Roman metrics
+    let metrics = FontMetrics::times_roman();
+    let units = metrics.string_width(word);
+    metrics.units_to_points(units, font_size)
 }
 
 /// Calculate the actual height required for text runs with word wrapping
@@ -505,8 +501,8 @@ pub fn calculate_text_height(
             .collect();
 
         for word in words {
-            // Calculate word width accounting for space character width
-            let word_width = calculate_word_width(word, run.font_size, char_width_factor);
+            // Calculate word width using exact font metrics
+            let word_width = calculate_word_width_exact(word, run.font_size, run.monospace);
 
             // Check if word fits on current line
             if current_line_width + word_width > max_width && current_line_width > 0.0 {

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 mod document;
 mod error;
+mod fonts;
 mod layout;
 mod parser;
 mod renderer;
