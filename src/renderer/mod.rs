@@ -133,8 +133,16 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                             &selected_font,
                         );
 
-                        // Approximate text width (rough estimate)
-                        x_offset += run.content.len() as f32 * run.font_size * 0.5;
+                        // Better text width estimation based on font type
+                        let char_width_factor = if run.monospace {
+                            0.6 // Courier monospace
+                        } else if run.bold {
+                            0.55 // Times Bold slightly wider
+                        } else {
+                            0.52 // Times Roman average
+                        };
+
+                        x_offset += run.content.len() as f32 * run.font_size * char_width_factor;
                     }
                 }
                 LayoutElementType::HorizontalRule => {

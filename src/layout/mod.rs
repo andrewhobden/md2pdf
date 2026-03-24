@@ -1,4 +1,6 @@
 mod geometry;
+#[cfg(test)]
+mod tests;
 
 pub use geometry::*;
 
@@ -410,7 +412,7 @@ fn extract_text(inlines: &[crate::document::Inline]) -> String {
 }
 
 /// Build styled text runs from inline elements
-fn build_text_runs(inlines: &[crate::document::Inline], base_font_size: f32) -> Vec<StyledText> {
+pub fn build_text_runs(inlines: &[crate::document::Inline], base_font_size: f32) -> Vec<StyledText> {
     use crate::document::Inline;
 
     let mut runs = Vec::new();
