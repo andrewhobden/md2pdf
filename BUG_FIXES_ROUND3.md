@@ -1,11 +1,11 @@
-# MS2PDF Bug Fixes - Round 3: Multi-line Layout Height Fix
+# md2pdf Bug Fixes - Round 3: Multi-line Layout Height Fix
 
 ## 🔍 Critical Issue Identified via Automated Analysis
 
 **Tool Used:** Custom Claude skill `/pdf-render-check`
 
 The skill performed:
-1. Built and ran MS2PDF converter
+1. Built and ran md2pdf converter
 2. Extracted page images from PDF using pdftoppm
 3. Analyzed each page visually to identify rendering issues
 
@@ -343,7 +343,7 @@ All existing tests continue to pass. No regressions introduced.
 ### Verification Process
 
 1. **Build:** `cargo build --release`
-2. **Generate PDF:** `./target/release/ms2pdf /tmp/demo-example.md -o /tmp/demo-fixed-v2.pdf`
+2. **Generate PDF:** `./target/release/md2pdf /tmp/demo-example.md -o /tmp/demo-fixed-v2.pdf`
 3. **Extract Pages:** `pdftoppm -png -r 150 /tmp/demo-fixed-v2.pdf /tmp/demo-v2-page`
 4. **Visual Inspection:** All 4 pages reviewed
 
@@ -438,7 +438,7 @@ All existing tests continue to pass. No regressions introduced.
 **File:** `~/.claude/skills/pdf-render-check.json`
 
 The skill automates:
-1. Building MS2PDF
+1. Building md2pdf
 2. Converting markdown to PDF
 3. Extracting page images (using pdftoppm)
 4. Visual analysis of each page
@@ -484,7 +484,7 @@ The skill will:
 
 ### 2. Missing Space Between Styled Segments
 **Status:** Minor issue
-**Description:** "MS2PDFmarkdown" instead of "MS2PDF markdown"
+**Description:** "md2pdfmarkdown" instead of "md2pdf markdown"
 **Impact:** Occasional occurrence, minor cosmetic issue
 **Priority:** Low
 

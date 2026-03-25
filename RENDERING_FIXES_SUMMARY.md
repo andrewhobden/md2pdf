@@ -1,8 +1,8 @@
-# MS2PDF Rendering Bug Fixes - Complete Summary
+# md2pdf Rendering Bug Fixes - Complete Summary
 
 ## Executive Summary
 
-Two rounds of critical rendering bug fixes have been completed for the MS2PDF markdown to PDF converter, addressing text positioning, spacing, and word wrapping issues.
+Two rounds of critical rendering bug fixes have been completed for the md2pdf markdown to PDF converter, addressing text positioning, spacing, and word wrapping issues.
 
 ---
 
@@ -104,7 +104,7 @@ LayoutElementType::TextRun(runs) => {
 
 1. **test_text_run_preserves_spaces**
    - Verifies spaces between styled segments are preserved
-   - Tests: "MS2PDF" + " " + "markdown"
+   - Tests: "md2pdf" + " " + "markdown"
 
 2. **test_long_text_width_calculation**
    - Validates width detection for text exceeding page width
@@ -265,7 +265,7 @@ cargo test
 
 ### PDF Generation
 ```bash
-./target/release/ms2pdf /tmp/test-wrapping.md -o /tmp/output.pdf
+./target/release/md2pdf /tmp/test-wrapping.md -o /tmp/output.pdf
 # Check output.pdf visually
 ```
 
@@ -340,7 +340,7 @@ cargo test
 
 ## Conclusion
 
-MS2PDF now produces **professional-quality PDF output** with:
+md2pdf now produces **professional-quality PDF output** with:
 - ✅ Accurate text positioning
 - ✅ Proper word wrapping
 - ✅ Natural line breaks
@@ -366,7 +366,7 @@ The rendering engine handles all common markdown elements correctly and produces
 
 ### Generate PDF
 ```bash
-./target/release/ms2pdf input.md -o output.pdf --verbose
+./target/release/md2pdf input.md -o output.pdf --verbose
 ```
 
 ### Run Tests

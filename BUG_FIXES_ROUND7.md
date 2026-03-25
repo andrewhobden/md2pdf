@@ -1,4 +1,4 @@
-# MS2PDF Bug Fixes - Round 7: Leading Space Trimming at Style Boundaries
+# md2pdf Bug Fixes - Round 7: Leading Space Trimming at Style Boundaries
 
 ## 🔍 Issue Reported by User
 
@@ -498,4 +498,4 @@ Added `render_x` variable that updates when detecting leading spaces, ensuring t
 **Typography Quality:** ✅ Professional with proper spacing
 **Style Boundaries:** ✅ All formats render correctly
 
-**Result:** MS2PDF now correctly preserves spaces at style boundaries by tracking render position separately from accumulation position, ensuring printpdf's whitespace trimming doesn't cause visual gaps in mixed formatted text.
+**Result:** md2pdf now correctly preserves spaces at style boundaries by tracking render position separately from accumulation position, ensuring printpdf's whitespace trimming doesn't cause visual gaps in mixed formatted text.

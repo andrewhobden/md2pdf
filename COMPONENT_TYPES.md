@@ -1,8 +1,8 @@
-# MS2PDF Supported Component Types
+# md2pdf Supported Component Types
 
 ## Overview
 
-MS2PDF is a markdown to PDF converter that processes markdown documents through multiple layers to produce high-quality PDF output. This document details all supported component types across the processing pipeline.
+md2pdf is a markdown to PDF converter that processes markdown documents through multiple layers to produce high-quality PDF output. This document details all supported component types across the processing pipeline.
 
 ## Architecture
 
@@ -489,5 +489,5 @@ classDiagram
 ---
 
 **Generated:** 2026-03-25
-**Project:** MS2PDF - Markdown to PDF Converter
-**Repository:** https://github.com/user/MS2PDF
+**Project:** md2pdf - Markdown to PDF Converter
+**Repository:** https://github.com/user/md2pdf

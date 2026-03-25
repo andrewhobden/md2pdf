@@ -4,7 +4,7 @@ use crate::fonts::FontMetrics;
 use crate::layout::{layout_document, LayoutConfig, LayoutElementType};
 use printpdf::*;
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn select_font(
@@ -44,7 +44,7 @@ fn calculate_word_width_exact(word: &str, font_size: f32, monospace: bool) -> f3
 }
 
 /// Process mermaid diagrams in the document, converting them to images
-fn process_mermaid_diagrams(document: &mut Document) -> Result<Vec<String>> {
+fn process_mermaid_diagrams(document: &mut Document, base_dir: Option<&Path>) -> Result<Vec<String>> {
     let mut mermaid_counter = 0;
     let mut temp_files = Vec::new();
 
@@ -99,10 +99,10 @@ fn process_mermaid_diagrams(document: &mut Document) -> Result<Vec<String>> {
     Ok(temp_files)
 }
 
-pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
+pub fn render_to_pdf(document: &Document, base_dir: Option<PathBuf>) -> Result<Vec<u8>> {
     // Process mermaid diagrams before layout
     let mut processed_doc = document.clone();
-    let temp_files = process_mermaid_diagrams(&mut processed_doc)?;
+    let temp_files = process_mermaid_diagrams(&mut processed_doc, base_dir.as_deref())?;
 
     // Create layout
     let config = LayoutConfig::default();
@@ -110,7 +110,7 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
 
     // Create PDF document
     let (pdf_doc, initial_page, initial_layer) = PdfDocument::new(
-        "MS2PDF Output",
+        "md2pdf Output",
         Mm(config.page_width / 72.0 * 25.4),
         Mm(config.page_height / 72.0 * 25.4),
         "Layer 1",
@@ -369,23 +369,38 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                 }
                 LayoutElementType::Image { path, alt } => {
                     // Try to load and embed the image
-                    if let Ok(img) = load_image(path) {
-                        // Convert coordinates
+                    if let Ok(img) = load_image(path, base_dir.as_deref()) {
+                        // Get image dimensions in pixels
+                        let img_width_px = img.width() as f32;
+                        let img_height_px = img.height() as f32;
+
+                        // Calculate target dimensions in points (maintaining aspect ratio)
+                        let max_width_pt = element.rect.width;
+                        let max_height_pt = element.rect.height;
+
+                        // Calculate scale to fit within bounds
+                        let scale_x = max_width_pt / img_width_px;
+                        let scale_y = max_height_pt / img_height_px;
+                        let scale_pt = scale_x.min(scale_y); // Use smaller scale to maintain aspect ratio
+
+                        // Calculate actual dimensions after scaling
+                        let final_width_pt = img_width_px * scale_pt;
+                        let final_height_pt = img_height_px * scale_pt;
+
+                        // Convert to mm for printpdf (72 points = 1 inch = 25.4mm)
                         let x_mm = Mm(element.rect.x / 72.0 * 25.4);
-                        let y_mm = Mm((config.page_height - element.rect.y - element.rect.height) / 72.0 * 25.4);
+                        let y_mm = Mm((config.page_height - element.rect.y - final_height_pt) / 72.0 * 25.4);
 
-                        // Calculate dimensions maintaining aspect ratio
-                        let max_width_mm = Mm(element.rect.width / 72.0 * 25.4);
-                        let max_height_mm = Mm(element.rect.height / 72.0 * 25.4);
+                        // printpdf expects dimensions in mm, not scale factors
+                        // Convert final dimensions from points to mm
+                        let width_mm = final_width_pt / 72.0 * 25.4;
+                        let height_mm = final_height_pt / 72.0 * 25.4;
 
-                        // Get image dimensions
-                        let img_width = img.width() as f32;
-                        let img_height = img.height() as f32;
-
-                        // Calculate scale factors to fit within bounds while maintaining aspect ratio
-                        let scale_x = max_width_mm.0 / img_width;
-                        let scale_y = max_height_mm.0 / img_height;
-                        let scale = scale_x.min(scale_y); // Use smaller scale to fit within bounds
+                        // Calculate DPI-based scale for printpdf
+                        // printpdf uses 300 DPI as reference, so scale relative to that
+                        let dpi = 300.0;
+                        let scale_x_dpi = (width_mm / 25.4) * dpi / img_width_px;
+                        let scale_y_dpi = (height_mm / 25.4) * dpi / img_height_px;
 
                         // Add image to the PDF
                         let image_ref = printpdf::Image::from_dynamic_image(&img);
@@ -394,8 +409,8 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                             ImageTransform {
                                 translate_x: Some(x_mm),
                                 translate_y: Some(y_mm),
-                                scale_x: Some(scale),
-                                scale_y: Some(scale),
+                                scale_x: Some(scale_x_dpi),
+                                scale_y: Some(scale_y_dpi),
                                 ..Default::default()
                             },
                         );
@@ -435,9 +450,20 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
     Ok(result)
 }
 
-/// Load an image from a file path
-fn load_image(path: &str) -> std::result::Result<::image::DynamicImage, ::image::ImageError> {
-    // Handle both absolute and relative paths
+/// Load an image from a file path, resolving relative paths against base_dir
+fn load_image(path: &str, base_dir: Option<&Path>) -> std::result::Result<::image::DynamicImage, ::image::ImageError> {
     let image_path = Path::new(path);
-    ::image::open(image_path)
+
+    // If path is relative and we have a base directory, resolve it relative to base_dir
+    let resolved_path = if image_path.is_relative() {
+        if let Some(base) = base_dir {
+            base.join(image_path)
+        } else {
+            image_path.to_path_buf()
+        }
+    } else {
+        image_path.to_path_buf()
+    };
+
+    ::image::open(&resolved_path)
 }

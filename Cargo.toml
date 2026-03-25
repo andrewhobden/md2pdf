@@ -1,8 +1,8 @@
 [package]
-name = "ms2pdf"
+name = "md2pdf"
 version = "0.1.0"
 edition = "2021"
-authors = ["MS2PDF Contributors"]
+authors = ["md2pdf Contributors"]
 description = "A command-line tool to convert Markdown files to PDF"
 license = "MIT"
 

@@ -1,8 +1,8 @@
-# MS2PDF Implementation Status - COMPLETE
+# md2pdf Implementation Status - COMPLETE
 
 ## Project Overview
 
-**MS2PDF** is a fully functional command-line tool that converts Markdown files to PDF format, written in Rust.
+**md2pdf** is a fully functional command-line tool that converts Markdown files to PDF format, written in Rust.
 
 **Status:** ✅ **COMPLETE AND OPERATIONAL**
 
@@ -162,13 +162,13 @@ test result: ok. 11 passed; 0 failed; 1 ignored
 ### Basic Usage
 ```bash
 # Convert markdown to PDF
-./target/release/ms2pdf examples/sample.md -o output.pdf
+./target/release/md2pdf examples/sample.md -o output.pdf
 
 # Use default output name
-./target/release/ms2pdf document.md  # Creates document.pdf
+./target/release/md2pdf document.md  # Creates document.pdf
 
 # Verbose mode
-./target/release/ms2pdf input.md --verbose
+./target/release/md2pdf input.md --verbose
 ```
 
 ### Test Files Included
@@ -242,7 +242,7 @@ Well-justified dependencies handle infrastructure:
 
 ## 🏁 Conclusion
 
-**MS2PDF is complete and operational.** The tool successfully converts Markdown files to PDF format with comprehensive feature support. All major markdown elements are implemented, tested, and working.
+**md2pdf is complete and operational.** The tool successfully converts Markdown files to PDF format with comprehensive feature support. All major markdown elements are implemented, tested, and working.
 
 ### Success Criteria Met
 - ✅ All basic markdown elements render correctly

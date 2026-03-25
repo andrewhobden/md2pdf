@@ -1,6 +1,6 @@
 # Sample Document
 
-This is a **test document** to demonstrate the *MS2PDF* converter.
+This is a **test document** to demonstrate the *md2pdf* converter.
 
 ## Features
 

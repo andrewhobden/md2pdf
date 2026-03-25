@@ -11,7 +11,7 @@ mod style;
 
 /// Convert Markdown files to PDF
 #[derive(Parser, Debug)]
-#[command(name = "ms2pdf")]
+#[command(name = "md2pdf")]
 #[command(about = "A command-line tool to convert Markdown files to PDF", long_about = None)]
 struct Args {
     /// Input Markdown file
@@ -66,8 +66,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Generating PDF...");
     }
 
+    // Get the directory of the input file for resolving relative image paths
+    let base_dir = args.input.parent().map(|p| p.to_path_buf());
+
     // Layout and render to PDF
-    let pdf_data = renderer::render_to_pdf(&document)?;
+    let pdf_data = renderer::render_to_pdf(&document, base_dir)?;
 
     // Write output PDF
     std::fs::write(&output_path, pdf_data)

@@ -130,7 +130,7 @@ mod tests {
         // Test that spaces between styled segments are preserved
         let inlines = vec![
             Inline::Text {
-                content: "MS2PDF".to_string(),
+                content: "md2pdf".to_string(),
                 style: InlineStyle { emphasis: false, strong: true, code: false },
             },
             Inline::Text {
@@ -147,7 +147,7 @@ mod tests {
 
         // Should have space preserved
         assert_eq!(runs.len(), 3);
-        assert_eq!(runs[0].content, "MS2PDF");
+        assert_eq!(runs[0].content, "md2pdf");
         assert_eq!(runs[1].content, " ");
         assert_eq!(runs[2].content, "markdown");
     }

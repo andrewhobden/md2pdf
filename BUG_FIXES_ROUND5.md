@@ -1,4 +1,4 @@
-# MS2PDF Bug Fixes - Round 5: Consistent Word Spacing via Line Accumulation
+# md2pdf Bug Fixes - Round 5: Consistent Word Spacing via Line Accumulation
 
 ## 🔍 Issue Reported by User
 
@@ -434,4 +434,4 @@ Changed from word-by-word rendering to line-by-line rendering with string accumu
 **PDF Quality:** ✅ Professional, consistent typography
 **Spacing Quality:** ✅ Natural and uniform
 
-**Result:** MS2PDF now produces PDFs with consistent word spacing by rendering entire lines as single text strings, eliminating PDF inter-command spacing issues and achieving professional typesetting quality.
+**Result:** md2pdf now produces PDFs with consistent word spacing by rendering entire lines as single text strings, eliminating PDF inter-command spacing issues and achieving professional typesetting quality.

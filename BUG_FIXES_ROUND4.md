@@ -1,4 +1,4 @@
-# MS2PDF Bug Fixes - Round 4: Word Spacing Fix
+# md2pdf Bug Fixes - Round 4: Word Spacing Fix
 
 ## 🔍 Issue Reported by User
 
@@ -280,7 +280,7 @@ Both layout engine and renderer use identical `calculate_word_width()` function 
 ### Minor Issues Still Present
 
 1. **Missing spaces between styled segments:**
-   - Example: "MS2PDFmarkdown" instead of "MS2PDF markdown"
+   - Example: "md2pdfmarkdown" instead of "md2pdf markdown"
    - Root cause: Document parser, not renderer
    - Impact: Occasional, minor cosmetic issue
    - Priority: Low (separate issue from spacing)
@@ -341,4 +341,4 @@ Implemented character-specific width calculation with 0.35 factor for spaces, ma
 **PDF Quality:** ✅ Professional typography
 **Spacing Quality:** ✅ Natural and consistent
 
-**Result:** MS2PDF now produces PDFs with accurate, natural-looking word spacing that matches professional typesetting standards.
+**Result:** md2pdf now produces PDFs with accurate, natural-looking word spacing that matches professional typesetting standards.

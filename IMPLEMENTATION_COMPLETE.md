@@ -1,8 +1,8 @@
-# MS2PDF - Implementation Complete ✅
+# md2pdf - Implementation Complete ✅
 
 ## Executive Summary
 
-**MS2PDF is now fully implemented and operational.** This command-line tool successfully converts Markdown files to PDF format with comprehensive feature support.
+**md2pdf is now fully implemented and operational.** This command-line tool successfully converts Markdown files to PDF format with comprehensive feature support.
 
 ---
 
@@ -90,27 +90,27 @@ A complete Markdown-to-PDF converter with:
 
 ### Installation
 ```bash
-cd /Users/anhobden/Documents/GitHub/MS2PDF
+cd /Users/anhobden/Documents/GitHub/md2pdf
 cargo build --release
 ```
 
 ### Basic Usage
 ```bash
 # Convert markdown to PDF
-./target/release/ms2pdf input.md -o output.pdf
+./target/release/md2pdf input.md -o output.pdf
 
 # Use default output name (input.pdf)
-./target/release/ms2pdf document.md
+./target/release/md2pdf document.md
 
 # Verbose mode
-./target/release/ms2pdf input.md --verbose
+./target/release/md2pdf input.md --verbose
 ```
 
 ### Example Files
 Try the included examples:
 ```bash
-./target/release/ms2pdf examples/full-test.md -o test.pdf --verbose
-./target/release/ms2pdf examples/tables-test.md -o tables.pdf
+./target/release/md2pdf examples/full-test.md -o test.pdf --verbose
+./target/release/md2pdf examples/tables-test.md -o tables.pdf
 ```
 
 ---
@@ -235,7 +235,7 @@ These are all acceptable limitations for a v1.0 implementation and don't impact 
 
 ## 🏁 Conclusion
 
-**MS2PDF is complete, tested, and ready for use.**
+**md2pdf is complete, tested, and ready for use.**
 
 The project successfully implemented all planned features (Phases 1-7) with:
 - Comprehensive markdown support

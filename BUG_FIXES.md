@@ -1,4 +1,4 @@
-# MS2PDF Bug Fixes - PDF Analysis Report
+# md2pdf Bug Fixes - PDF Analysis Report
 
 ## 🔍 Issues Identified from Generated PDF
 
@@ -8,8 +8,8 @@ By examining the generated PDF output, the following critical bugs were identifi
 ### Page 1 Issues
 
 #### 1. **Text Overlapping Bug** 
-**Symptom:** "MS2PDF" text running into previous text  
-**Location:** First paragraph: "This document demonstrates the MS2PDF markdown to PDF converter."  
+**Symptom:** "md2pdf" text running into previous text  
+**Location:** First paragraph: "This document demonstrates the md2pdf markdown to PDF converter."  
 **Root Cause:** Incorrect text width calculation in TextRun rendering  
 
 ```rust
@@ -184,7 +184,7 @@ cargo build --release
 
 2. **Generate test PDF:**
 ```bash
-./target/release/ms2pdf /tmp/demo-example.md -o /tmp/demo-fixed.pdf --verbose
+./target/release/md2pdf /tmp/demo-example.md -o /tmp/demo-fixed.pdf --verbose
 ```
 
 3. **Run tests:**
@@ -194,7 +194,7 @@ cargo test
 
 4. **Visual inspection:**
    - Open generated PDF
-   - Check "MS2PDF" text doesn't overlap
+   - Check "md2pdf" text doesn't overlap
    - Verify inline code spacing is correct
    - Confirm text stays within margins
 
@@ -284,7 +284,7 @@ While the major bugs have been fixed, some limitations remain:
 **Code Changes:** 140 lines added  
 **Test Pass Rate:** 100% (15/15 passing)  
 
-**Result:** MS2PDF now produces professional-quality PDFs with accurate text positioning and no overlapping content.
+**Result:** md2pdf now produces professional-quality PDFs with accurate text positioning and no overlapping content.
 
 ---
 

@@ -1,4 +1,4 @@
-# MS2PDF
+# md2pdf
 
 A command-line tool to convert Markdown files to PDF format, written in Rust.
 
@@ -36,8 +36,8 @@ A command-line tool to convert Markdown files to PDF format, written in Rust.
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/ms2pdf.git
-cd ms2pdf
+git clone https://github.com/yourusername/md2pdf.git
+cd md2pdf
 
 # Build and install
 cargo install --path .
@@ -47,13 +47,13 @@ cargo install --path .
 
 ```bash
 # Convert a markdown file to PDF
-ms2pdf input.md -o output.pdf
+md2pdf input.md -o output.pdf
 
 # Output defaults to same name with .pdf extension
-ms2pdf document.md
+md2pdf document.md
 
 # Verbose mode to see progress
-ms2pdf document.md --verbose
+md2pdf document.md --verbose
 ```
 
 ### Options
@@ -73,7 +73,7 @@ cargo run -- examples/full-test.md -o output.pdf --verbose
 
 ## Architecture
 
-MS2PDF uses a clean pipeline architecture:
+md2pdf uses a clean pipeline architecture:
 
 1. **Parser** (`pulldown-cmark`) - Parses Markdown to event stream
 2. **Document Builder** - Converts events to Abstract Syntax Tree (AST)

@@ -1,4 +1,4 @@
-# MS2PDF Bug Fixes - Round 6: Exact Adobe Font Metrics for Perfect Spacing
+# md2pdf Bug Fixes - Round 6: Exact Adobe Font Metrics for Perfect Spacing
 
 ## 🔍 Issue Reported by User
 
@@ -767,7 +767,7 @@ Implemented exact Adobe Font Metrics (AFM) data for Times Roman font, providing 
 **PDF Quality:** ✅ Professional, pixel-perfect typography
 **Spacing Quality:** ✅ Perfectly consistent throughout
 
-**Result:** MS2PDF now produces PDFs with perfectly consistent word spacing by using exact Adobe Font Metrics data, matching PDF's internal font calculations with 0% measurement error and achieving professional typesetting quality indistinguishable from commercial PDF generators.
+**Result:** md2pdf now produces PDFs with perfectly consistent word spacing by using exact Adobe Font Metrics data, matching PDF's internal font calculations with 0% measurement error and achieving professional typesetting quality indistinguishable from commercial PDF generators.
 
 ---
 

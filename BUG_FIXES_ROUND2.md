@@ -1,4 +1,4 @@
-# MS2PDF Bug Fixes - Round 2: Word Wrapping Issues
+# md2pdf Bug Fixes - Round 2: Word Wrapping Issues
 
 ## 🔍 Critical Issues Identified from Enhanced Demo PDF
 
@@ -56,7 +56,7 @@ LayoutElementType::TextRun(runs) => {
 **Analysis:** This is a SECONDARY effect of the word wrapping bug. Without proper wrapping, the approximation in character width calculation becomes more visible.
 
 #### 3. **Potential Missing Spaces Between Styled Segments**
-**Symptom:** "MS2PDFmarkdown" instead of "MS2PDF markdown"
+**Symptom:** "md2pdfmarkdown" instead of "md2pdf markdown"
 **Location:** First page of original content
 **Root Cause:** Needs investigation - may be parsing issue or rendering issue
 
@@ -167,7 +167,7 @@ fn test_text_run_preserves_spaces() {
     // Test that spaces between styled segments are preserved
     let inlines = vec![
         Inline::Text {
-            content: "MS2PDF".to_string(),
+            content: "md2pdf".to_string(),
             style: InlineStyle { strong: true, ... },
         },
         Inline::Text {
@@ -294,7 +294,7 @@ test result: ok. 18 passed; 0 failed; 1 ignored
 **Examples:**
 ```rust
 "Hello world".split_inclusive(' ') → ["Hello ", "world"]
-"MS2PDF markdown".split_inclusive(' ') → ["MS2PDF ", "markdown"]
+"md2pdf markdown".split_inclusive(' ') → ["md2pdf ", "markdown"]
 "Bold  with  code".split_inclusive(' ') → ["Bold ", " ", "with ", " ", "code"]
 ```
 
@@ -317,7 +317,7 @@ test result: ok. 18 passed; 0 failed; 1 ignored
 
 2. **Mixed formatting:**
    ```markdown
-   This document demonstrates the **MS2PDF** markdown to PDF converter.
+   This document demonstrates the **md2pdf** markdown to PDF converter.
    ```
    ✅ Should preserve space before "markdown"
 
@@ -419,7 +419,7 @@ test result: ok. 18 passed; 0 failed; 1 ignored
 **Test Pass Rate:** 100% (18 passed / 18 run)
 **Impact:** Professional-quality PDF output with proper text flow
 
-**Result:** MS2PDF now produces properly formatted, readable PDFs with text that wraps naturally at page boundaries while preserving formatting and spacing.
+**Result:** md2pdf now produces properly formatted, readable PDFs with text that wraps naturally at page boundaries while preserving formatting and spacing.
 
 ---
 
