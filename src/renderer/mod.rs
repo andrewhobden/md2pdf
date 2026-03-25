@@ -150,6 +150,7 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                         let mut line_text = String::new();
                         let mut line_start_x = x_offset;
                         let mut line_start_y = current_y;
+                        let mut render_x = x_offset;  // Track where to actually render (after leading spaces)
 
                         // Split text into words for wrapping
                         let words: Vec<&str> = run.content.split_inclusive(|c: char| c.is_whitespace()).collect();
@@ -162,16 +163,21 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                             if x_offset + word_width > max_x && x_offset > element.rect.x {
                                 // Render accumulated text for current line
                                 if !line_text.is_empty() {
-                                    let x_mm = Mm(line_start_x / 72.0 * 25.4);
-                                    let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
+                                    // Handle leading spaces - printpdf trims them
+                                    let trimmed_text = line_text.trim_start();
 
-                                    current_layer.use_text(
-                                        line_text.clone(),
-                                        run.font_size,
-                                        x_mm,
-                                        y_mm,
-                                        &selected_font,
-                                    );
+                                    if !trimmed_text.is_empty() {
+                                        let x_mm = Mm(render_x / 72.0 * 25.4);
+                                        let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
+
+                                        current_layer.use_text(
+                                            trimmed_text.to_string(),
+                                            run.font_size,
+                                            x_mm,
+                                            y_mm,
+                                            &selected_font,
+                                        );
+                                    }
                                     line_text.clear();
                                 }
 
@@ -180,6 +186,12 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                                 current_y += line_height;
                                 line_start_x = x_offset;
                                 line_start_y = current_y;
+                                render_x = x_offset;
+                            }
+
+                            // Update render position if this is a leading space
+                            if line_text.is_empty() && word.chars().all(|c| c.is_whitespace()) {
+                                render_x = x_offset + word_width;
                             }
 
                             // Add word to current line
@@ -189,16 +201,21 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
 
                         // Render any remaining text for this run
                         if !line_text.is_empty() {
-                            let x_mm = Mm(line_start_x / 72.0 * 25.4);
-                            let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
+                            // Handle leading spaces - printpdf trims them
+                            let trimmed_text = line_text.trim_start();
 
-                            current_layer.use_text(
-                                line_text,
-                                run.font_size,
-                                x_mm,
-                                y_mm,
-                                &selected_font,
-                            );
+                            if !trimmed_text.is_empty() {
+                                let x_mm = Mm(render_x / 72.0 * 25.4);
+                                let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
+
+                                current_layer.use_text(
+                                    trimmed_text.to_string(),
+                                    run.font_size,
+                                    x_mm,
+                                    y_mm,
+                                    &selected_font,
+                                );
+                            }
                         }
                     }
                 }

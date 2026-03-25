@@ -207,4 +207,40 @@ mod tests {
         assert!(has_list, "Should have list");
         assert!(has_code, "Should have code block");
     }
+
+    #[test]
+    fn test_space_at_style_boundary() {
+        let markdown = "**formatted** text";
+        let events = parse_with_options(markdown);
+        let doc = build_document(events);
+
+        assert_eq!(doc.blocks.len(), 1);
+        match &doc.blocks[0] {
+            Block::Paragraph(inlines) => {
+                println!("\nNumber of inlines: {}", inlines.len());
+                for (i, inline) in inlines.iter().enumerate() {
+                    match inline {
+                        Inline::Text { content, style } => {
+                            println!("[{}] Text: '{}' (strong: {}, emphasis: {})",
+                                i, content, style.strong, style.emphasis);
+                        }
+                        _ => println!("[{}] Other inline element", i),
+                    }
+                }
+                // The space should be preserved in one of the text elements
+                let all_text: String = inlines.iter()
+                    .filter_map(|inline| {
+                        if let Inline::Text { content, .. } = inline {
+                            Some(content.as_str())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                println!("All text concatenated: '{}'", all_text);
+                assert_eq!(all_text, "formatted text");
+            }
+            _ => panic!("Expected paragraph"),
+        }
+    }
 }
