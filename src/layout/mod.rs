@@ -117,25 +117,52 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                     _ => 10.0,
                 };
 
-                let text = extract_text(content);
+                // Build text runs for heading to support wrapping
+                let mut text_runs = Vec::new();
+                for inline in content {
+                    match inline {
+                        crate::document::Inline::Text { content: text, .. } => {
+                            text_runs.push(StyledText {
+                                content: text.clone(),
+                                font_size,
+                                bold: true,
+                                italic: false,
+                                monospace: false,
+                            });
+                        }
+                        crate::document::Inline::Code(code) => {
+                            text_runs.push(StyledText {
+                                content: code.clone(),
+                                font_size: font_size * 0.9,
+                                bold: true,
+                                italic: false,
+                                monospace: true,
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+
+                // Calculate actual height needed for multi-line heading
+                let text_height = calculate_text_height(
+                    &text_runs,
+                    font_size,
+                    content_width,
+                    config.line_height,
+                );
+
                 let element = LayoutElement {
                     rect: Rect {
                         x: config.margin_left,
                         y: current_y,
                         width: content_width,
-                        height: font_size * config.line_height,
+                        height: text_height,
                     },
-                    element_type: LayoutElementType::Text {
-                        content: text,
-                        font_size,
-                        bold: true,
-                        italic: false,
-                        monospace: false,
-                    },
+                    element_type: LayoutElementType::TextRun(text_runs),
                 };
 
                 pages.last_mut().unwrap().elements.push(element);
-                current_y += font_size * config.line_height + 10.0;
+                current_y += text_height + 10.0;
             }
             Block::Paragraph(inlines) => {
                 let font_size = 12.0;
@@ -436,6 +463,24 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
 
                 current_y += 10.0; // Extra spacing after table
             }
+            Block::Image { url, alt } => {
+                // Layout image block
+                let image_height = 300.0; // Default max height for block images
+                let element = LayoutElement {
+                    rect: Rect {
+                        x: config.margin_left,
+                        y: current_y,
+                        width: content_width,
+                        height: image_height,
+                    },
+                    element_type: LayoutElementType::Image {
+                        path: url.clone(),
+                        alt: alt.clone(),
+                    },
+                };
+                pages.last_mut().unwrap().elements.push(element);
+                current_y += image_height + 20.0; // Extra spacing after image
+            }
         }
 
         // Check if we need a new page
@@ -470,8 +515,8 @@ fn calculate_word_width_exact(word: &str, font_size: f32, monospace: bool) -> f3
         return word.len() as f32 * font_size * 0.6;
     }
 
-    // Use exact Times Roman metrics
-    let metrics = FontMetrics::times_roman();
+    // Use exact Helvetica metrics
+    let metrics = FontMetrics::helvetica();
     let units = metrics.string_width(word);
     metrics.units_to_points(units, font_size)
 }

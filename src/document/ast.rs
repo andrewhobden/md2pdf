@@ -26,6 +26,10 @@ pub enum Block {
         rows: Vec<Vec<Vec<Inline>>>,
     },
     HorizontalRule,
+    Image {
+        url: String,
+        alt: String,
+    },
 }
 
 /// Inline-level elements

@@ -1,10 +1,11 @@
-use crate::document::Document;
+use crate::document::{Document, Block};
 use crate::error::{Error, Result};
 use crate::fonts::FontMetrics;
 use crate::layout::{layout_document, LayoutConfig, LayoutElementType};
 use printpdf::*;
-use std::io::BufWriter;
+use std::io::{BufWriter, Write};
 use std::path::Path;
+use std::process::Command;
 
 fn select_font(
     bold: bool,
@@ -36,19 +37,79 @@ fn calculate_word_width_exact(word: &str, font_size: f32, monospace: bool) -> f3
         return word.len() as f32 * font_size * 0.6;
     }
 
-    // Use exact Times Roman metrics
-    let metrics = FontMetrics::times_roman();
+    // Use exact Helvetica metrics
+    let metrics = FontMetrics::helvetica();
     let units = metrics.string_width(word);
     metrics.units_to_points(units, font_size)
 }
 
+/// Process mermaid diagrams in the document, converting them to images
+fn process_mermaid_diagrams(document: &mut Document) -> Result<Vec<String>> {
+    let mut mermaid_counter = 0;
+    let mut temp_files = Vec::new();
+
+    for block in &mut document.blocks {
+        if let Block::CodeBlock { language: Some(lang), code } = block {
+            if lang == "mermaid" {
+                // Generate a unique temp file name
+                let temp_dir = std::env::temp_dir();
+                let mmd_file = temp_dir.join(format!("mermaid_{}.mmd", mermaid_counter));
+                let png_file = temp_dir.join(format!("mermaid_{}.png", mermaid_counter));
+                mermaid_counter += 1;
+
+                // Write mermaid code to temp file
+                if let Ok(mut file) = std::fs::File::create(&mmd_file) {
+                    let _ = file.write_all(code.as_bytes());
+                    drop(file); // Ensure file is closed before running mmdc
+
+                    // Try to run mmdc to generate PNG
+                    let output = Command::new("mmdc")
+                        .arg("-i")
+                        .arg(&mmd_file)
+                        .arg("-o")
+                        .arg(&png_file)
+                        .arg("-b")
+                        .arg("white")
+                        .arg("-s")
+                        .arg("3")  // Scale factor for higher resolution
+                        .output();
+
+                    // Clean up temp mmd file
+                    let _ = std::fs::remove_file(&mmd_file);
+
+                    if let Ok(result) = output {
+                        if result.status.success() && png_file.exists() {
+                            let png_path = png_file.to_string_lossy().to_string();
+                            // Replace code block with image block
+                            *block = Block::Image {
+                                url: png_path.clone(),
+                                alt: "Mermaid Diagram".to_string(),
+                            };
+                            temp_files.push(png_path);
+                        } else {
+                            eprintln!("Mermaid rendering failed: {:?}", String::from_utf8_lossy(&result.stderr));
+                        }
+                        // If mmdc failed, leave as code block (fallback)
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(temp_files)
+}
+
 pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
+    // Process mermaid diagrams before layout
+    let mut processed_doc = document.clone();
+    let temp_files = process_mermaid_diagrams(&mut processed_doc)?;
+
     // Create layout
     let config = LayoutConfig::default();
-    let layout = layout_document(document, config.clone());
+    let layout = layout_document(&processed_doc, config.clone());
 
     // Create PDF document
-    let (doc, initial_page, initial_layer) = PdfDocument::new(
+    let (pdf_doc, initial_page, initial_layer) = PdfDocument::new(
         "MS2PDF Output",
         Mm(config.page_width / 72.0 * 25.4),
         Mm(config.page_height / 72.0 * 25.4),
@@ -56,35 +117,35 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
     );
 
     // Use built-in fonts
-    let font_regular = doc.add_builtin_font(BuiltinFont::TimesRoman)
+    let font_regular = pdf_doc.add_builtin_font(BuiltinFont::Helvetica)
         .map_err(|e| Error::Pdf(format!("Failed to load font: {:?}", e)))?;
 
-    let font_bold = doc.add_builtin_font(BuiltinFont::TimesBold)
+    let font_bold = pdf_doc.add_builtin_font(BuiltinFont::HelveticaBold)
         .map_err(|e| Error::Pdf(format!("Failed to load bold font: {:?}", e)))?;
 
-    let font_italic = doc.add_builtin_font(BuiltinFont::TimesItalic)
+    let font_italic = pdf_doc.add_builtin_font(BuiltinFont::HelveticaOblique)
         .map_err(|e| Error::Pdf(format!("Failed to load italic font: {:?}", e)))?;
 
-    let font_bold_italic = doc.add_builtin_font(BuiltinFont::TimesBoldItalic)
+    let font_bold_italic = pdf_doc.add_builtin_font(BuiltinFont::HelveticaBoldOblique)
         .map_err(|e| Error::Pdf(format!("Failed to load bold italic font: {:?}", e)))?;
 
-    let font_mono = doc.add_builtin_font(BuiltinFont::Courier)
+    let font_mono = pdf_doc.add_builtin_font(BuiltinFont::Courier)
         .map_err(|e| Error::Pdf(format!("Failed to load monospace font: {:?}", e)))?;
 
     // Render first page
     let mut current_page = initial_page;
-    let mut current_layer = doc.get_page(current_page).get_layer(initial_layer);
+    let mut current_layer = pdf_doc.get_page(current_page).get_layer(initial_layer);
 
     for (page_idx, page) in layout.pages.iter().enumerate() {
         // Add new page if needed
         if page_idx > 0 {
-            let (new_page, new_layer) = doc.add_page(
+            let (new_page, new_layer) = pdf_doc.add_page(
                 Mm(config.page_width / 72.0 * 25.4),
                 Mm(config.page_height / 72.0 * 25.4),
                 "Layer 1",
             );
             current_page = new_page;
-            current_layer = doc.get_page(current_page).get_layer(new_layer);
+            current_layer = pdf_doc.get_page(current_page).get_layer(new_layer);
         }
 
         // Render elements on this page
@@ -151,6 +212,7 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                         let mut line_start_x = x_offset;
                         let mut line_start_y = current_y;
                         let mut render_x = x_offset;  // Track where to actually render (after leading spaces)
+                        let at_line_start = x_offset == element.rect.x;  // Check if we're at the very start of a line
 
                         // Split text into words for wrapping
                         let words: Vec<&str> = run.content.split_inclusive(|c: char| c.is_whitespace()).collect();
@@ -163,15 +225,19 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                             if x_offset + word_width > max_x && x_offset > element.rect.x {
                                 // Render accumulated text for current line
                                 if !line_text.is_empty() {
-                                    // Handle leading spaces - printpdf trims them
-                                    let trimmed_text = line_text.trim_start();
+                                    // Only trim leading spaces if at the very start of a line (printpdf trims them)
+                                    let text_to_render = if at_line_start {
+                                        line_text.trim_start()
+                                    } else {
+                                        line_text.as_str()
+                                    };
 
-                                    if !trimmed_text.is_empty() {
+                                    if !text_to_render.is_empty() {
                                         let x_mm = Mm(render_x / 72.0 * 25.4);
                                         let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
 
                                         current_layer.use_text(
-                                            trimmed_text.to_string(),
+                                            text_to_render.to_string(),
                                             run.font_size,
                                             x_mm,
                                             y_mm,
@@ -187,6 +253,73 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                                 line_start_x = x_offset;
                                 line_start_y = current_y;
                                 render_x = x_offset;
+                            } else if x_offset + word_width > max_x && x_offset == element.rect.x {
+                                // Word is too long to fit even at line start - force break
+                                // This prevents text from going offscreen
+                                if !line_text.is_empty() {
+                                    let text_to_render = if at_line_start {
+                                        line_text.trim_start()
+                                    } else {
+                                        line_text.as_str()
+                                    };
+                                    if !text_to_render.is_empty() {
+                                        let x_mm = Mm(render_x / 72.0 * 25.4);
+                                        let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
+
+                                        current_layer.use_text(
+                                            text_to_render.to_string(),
+                                            run.font_size,
+                                            x_mm,
+                                            y_mm,
+                                            &selected_font,
+                                        );
+                                    }
+                                    line_text.clear();
+
+                                    // Move to next line for the long word
+                                    x_offset = element.rect.x;
+                                    current_y += line_height;
+                                    line_start_x = x_offset;
+                                    line_start_y = current_y;
+                                    render_x = x_offset;
+                                }
+                                // Render the long word even if it overflows (better than skipping it)
+                                // but truncate if necessary
+                                let available_width = max_x - x_offset;
+                                if word_width > available_width * 2.0 {
+                                    // Word is extremely long - truncate with ellipsis
+                                    let mut truncated = String::new();
+                                    let mut current_width = 0.0;
+                                    let ellipsis_width = calculate_word_width_exact("...", run.font_size, run.monospace);
+
+                                    for ch in word.chars() {
+                                        let ch_width = calculate_word_width_exact(&ch.to_string(), run.font_size, run.monospace);
+                                        if current_width + ch_width + ellipsis_width > available_width {
+                                            truncated.push_str("...");
+                                            break;
+                                        }
+                                        truncated.push(ch);
+                                        current_width += ch_width;
+                                    }
+
+                                    let x_mm = Mm(x_offset / 72.0 * 25.4);
+                                    let y_mm = Mm((config.page_height - current_y - run.font_size) / 72.0 * 25.4);
+                                    current_layer.use_text(
+                                        truncated,
+                                        run.font_size,
+                                        x_mm,
+                                        y_mm,
+                                        &selected_font,
+                                    );
+
+                                    // Move to next line
+                                    x_offset = element.rect.x;
+                                    current_y += line_height;
+                                    line_start_x = x_offset;
+                                    line_start_y = current_y;
+                                    render_x = x_offset;
+                                    continue; // Skip adding to line_text
+                                }
                             }
 
                             // Update render position if this is a leading space
@@ -201,15 +334,19 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
 
                         // Render any remaining text for this run
                         if !line_text.is_empty() {
-                            // Handle leading spaces - printpdf trims them
-                            let trimmed_text = line_text.trim_start();
+                            // Only trim leading spaces if at the very start of a line (printpdf trims them)
+                            let text_to_render = if at_line_start {
+                                line_text.trim_start()
+                            } else {
+                                line_text.as_str()
+                            };
 
-                            if !trimmed_text.is_empty() {
+                            if !text_to_render.is_empty() {
                                 let x_mm = Mm(render_x / 72.0 * 25.4);
                                 let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
 
                                 current_layer.use_text(
-                                    trimmed_text.to_string(),
+                                    text_to_render.to_string(),
                                     run.font_size,
                                     x_mm,
                                     y_mm,
@@ -245,9 +382,10 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                         let img_width = img.width() as f32;
                         let img_height = img.height() as f32;
 
-                        // Calculate scale factors
+                        // Calculate scale factors to fit within bounds while maintaining aspect ratio
                         let scale_x = max_width_mm.0 / img_width;
                         let scale_y = max_height_mm.0 / img_height;
+                        let scale = scale_x.min(scale_y); // Use smaller scale to fit within bounds
 
                         // Add image to the PDF
                         let image_ref = printpdf::Image::from_dynamic_image(&img);
@@ -256,8 +394,8 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
                             ImageTransform {
                                 translate_x: Some(x_mm),
                                 translate_y: Some(y_mm),
-                                scale_x: Some(scale_x),
-                                scale_y: Some(scale_y),
+                                scale_x: Some(scale),
+                                scale_y: Some(scale),
                                 ..Default::default()
                             },
                         );
@@ -284,10 +422,17 @@ pub fn render_to_pdf(document: &Document) -> Result<Vec<u8>> {
     // Save to bytes
     let buffer = Vec::new();
     let mut writer = BufWriter::new(buffer);
-    doc.save(&mut writer)
+    pdf_doc.save(&mut writer)
         .map_err(|e| Error::Pdf(format!("Failed to save PDF: {:?}", e)))?;
 
-    Ok(writer.into_inner().map_err(|e| Error::Pdf(format!("Failed to get buffer: {:?}", e)))?)
+    let result = writer.into_inner().map_err(|e| Error::Pdf(format!("Failed to get buffer: {:?}", e)))?;
+
+    // Clean up temporary mermaid image files
+    for temp_file in temp_files {
+        let _ = std::fs::remove_file(temp_file);
+    }
+
+    Ok(result)
 }
 
 /// Load an image from a file path
