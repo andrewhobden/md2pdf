@@ -450,11 +450,48 @@ pub fn render_to_pdf(document: &Document, base_dir: Option<PathBuf>) -> Result<V
     Ok(result)
 }
 
-/// Load an image from a file path, resolving relative paths against base_dir
+/// Load an image from a file path or base64 data URI, resolving relative paths against base_dir
 fn load_image(path: &str, base_dir: Option<&Path>) -> std::result::Result<::image::DynamicImage, ::image::ImageError> {
-    let image_path = Path::new(path);
+    use base64::Engine as _;
 
-    // If path is relative and we have a base directory, resolve it relative to base_dir
+    // Handle base64 data URIs: data:image/<format>;base64,<data>
+    if path.starts_with("data:") {
+        if let Some(comma_pos) = path.find(',') {
+            let header = &path[..comma_pos]; // e.g. "data:image/png;base64"
+            let data = &path[comma_pos + 1..]; // the base64 string
+
+            if header.contains(";base64") {
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data)
+                    .map_err(|e| ::image::ImageError::IoError(
+                        std::io::Error::new(std::io::ErrorKind::InvalidData, e)
+                    ))?;
+
+                let format = if header.contains("image/png") {
+                    Some(::image::ImageFormat::Png)
+                } else if header.contains("image/jpeg") || header.contains("image/jpg") {
+                    Some(::image::ImageFormat::Jpeg)
+                } else if header.contains("image/gif") {
+                    Some(::image::ImageFormat::Gif)
+                } else if header.contains("image/webp") {
+                    Some(::image::ImageFormat::WebP)
+                } else {
+                    None
+                };
+
+                return match format {
+                    Some(fmt) => ::image::load_from_memory_with_format(&bytes, fmt),
+                    None => ::image::load_from_memory(&bytes),
+                };
+            }
+        }
+        return Err(::image::ImageError::IoError(
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "unsupported data URI")
+        ));
+    }
+
+    // File path: resolve relative paths against base_dir
+    let image_path = Path::new(path);
     let resolved_path = if image_path.is_relative() {
         if let Some(base) = base_dir {
             base.join(image_path)
