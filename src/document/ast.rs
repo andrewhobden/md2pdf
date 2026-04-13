@@ -30,6 +30,9 @@ pub enum Block {
         url: String,
         alt: String,
     },
+    Columns {
+        columns: Vec<Vec<Block>>,
+    },
 }
 
 /// Inline-level elements

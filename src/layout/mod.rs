@@ -62,6 +62,11 @@ pub enum LayoutElementType {
     },
     TextRun(Vec<StyledText>),
     HorizontalRule,
+    /// A line segment from (rect.x, rect.y) to (rect.x+rect.width, rect.y+rect.height).
+    /// Horizontal lines have rect.height=0; vertical lines have rect.width=0.
+    Line {
+        thickness: f32,
+    },
     Image {
         path: String,
         alt: String,
@@ -100,12 +105,31 @@ impl Page {
 /// Layout engine - converts document AST to positioned elements
 pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
     let mut pages = vec![Page::new()];
-    let mut current_y = config.margin_top;
-    let content_width = config.content_width();
+    layout_blocks_with_offset(
+        &document.blocks,
+        &config,
+        config.margin_left,
+        config.content_width(),
+        config.margin_top,
+        &mut pages,
+    );
+    Layout { pages, config }
+}
 
-    for block in &document.blocks {
-        use crate::document::Block;
+/// Lay out a slice of blocks into `pages`, starting at (`x_offset`, `start_y`).
+/// `col_width` is the available horizontal space. Returns the final `current_y`.
+fn layout_blocks_with_offset(
+    blocks: &[crate::document::Block],
+    config: &LayoutConfig,
+    x_offset: f32,
+    col_width: f32,
+    start_y: f32,
+    pages: &mut Vec<Page>,
+) -> f32 {
+    use crate::document::Block;
+    let mut current_y = start_y;
 
+    for block in blocks {
         match block {
             Block::Heading { level, content } => {
                 let font_size = match level {
@@ -117,7 +141,6 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                     _ => 10.0,
                 };
 
-                // Build text runs for heading to support wrapping
                 let mut text_runs = Vec::new();
                 for inline in content {
                     match inline {
@@ -143,89 +166,46 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                     }
                 }
 
-                // Calculate actual height needed for multi-line heading
-                let text_height = calculate_text_height(
-                    &text_runs,
-                    font_size,
-                    content_width,
-                    config.line_height,
-                );
-
-                let element = LayoutElement {
-                    rect: Rect {
-                        x: config.margin_left,
-                        y: current_y,
-                        width: content_width,
-                        height: text_height,
-                    },
+                let text_height = calculate_text_height(&text_runs, font_size, col_width, config.line_height);
+                pages.last_mut().unwrap().elements.push(LayoutElement {
+                    rect: Rect { x: x_offset, y: current_y, width: col_width, height: text_height },
                     element_type: LayoutElementType::TextRun(text_runs),
-                };
-
-                pages.last_mut().unwrap().elements.push(element);
+                });
                 current_y += text_height + 10.0;
             }
             Block::Paragraph(inlines) => {
                 let font_size = 12.0;
-
-                // Check if paragraph contains images
-                let has_images = inlines.iter().any(|inline| matches!(inline, crate::document::Inline::Image { .. }));
+                let has_images = inlines.iter().any(|i| matches!(i, crate::document::Inline::Image { .. }));
 
                 if has_images {
-                    // Render images and other content separately
                     for inline in inlines {
                         if let crate::document::Inline::Image { url, alt } = inline {
-                            let image_height = 200.0; // Default image height
-                            let element = LayoutElement {
-                                rect: Rect {
-                                    x: config.margin_left,
-                                    y: current_y,
-                                    width: content_width,
-                                    height: image_height,
-                                },
-                                element_type: LayoutElementType::Image {
-                                    path: url.clone(),
-                                    alt: alt.clone(),
-                                },
-                            };
-                            pages.last_mut().unwrap().elements.push(element);
+                            let image_height = 200.0;
+                            pages.last_mut().unwrap().elements.push(LayoutElement {
+                                rect: Rect { x: x_offset, y: current_y, width: col_width, height: image_height },
+                                element_type: LayoutElementType::Image { path: url.clone(), alt: alt.clone() },
+                            });
                             current_y += image_height + 10.0;
                         }
                     }
                 } else {
                     let text_runs = build_text_runs(inlines, font_size);
-
-                    // Calculate actual height needed for multi-line text
-                    let text_height = calculate_text_height(
-                        &text_runs,
-                        font_size,
-                        content_width,
-                        config.line_height,
-                    );
-
-                    let element = LayoutElement {
-                        rect: Rect {
-                            x: config.margin_left,
-                            y: current_y,
-                            width: content_width,
-                            height: text_height,
-                        },
+                    let text_height = calculate_text_height(&text_runs, font_size, col_width, config.line_height);
+                    pages.last_mut().unwrap().elements.push(LayoutElement {
+                        rect: Rect { x: x_offset, y: current_y, width: col_width, height: text_height },
                         element_type: LayoutElementType::TextRun(text_runs),
-                    };
-
-                    pages.last_mut().unwrap().elements.push(element);
+                    });
                     current_y += text_height + 8.0;
                 }
             }
             Block::CodeBlock { code, .. } => {
                 let font_size = 10.0;
-                let lines: Vec<&str> = code.lines().collect();
-
-                for line in lines {
-                    let element = LayoutElement {
+                for line in code.lines() {
+                    pages.last_mut().unwrap().elements.push(LayoutElement {
                         rect: Rect {
-                            x: config.margin_left + 10.0,
+                            x: x_offset + 10.0,
                             y: current_y,
-                            width: content_width - 20.0,
+                            width: col_width - 20.0,
                             height: font_size * config.line_height,
                         },
                         element_type: LayoutElementType::Text {
@@ -235,138 +215,71 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
                             italic: false,
                             monospace: true,
                         },
-                    };
-
-                    pages.last_mut().unwrap().elements.push(element);
+                    });
                     current_y += font_size * config.line_height;
-
-                    // Check if we need a new page
                     if current_y > config.page_height - config.margin_bottom {
                         pages.push(Page::new());
                         current_y = config.margin_top;
                     }
                 }
-
-                current_y += 10.0; // Extra spacing after code block
+                current_y += 10.0;
             }
             Block::List { ordered, items } => {
+                let font_size = 12.0;
                 for (idx, item_blocks) in items.iter().enumerate() {
-                    let prefix = if *ordered {
-                        format!("{}. ", idx + 1)
-                    } else {
-                        "• ".to_string()
-                    };
-
-                    // Render the list item prefix
-                    let font_size = 12.0;
-                    let prefix_element = LayoutElement {
-                        rect: Rect {
-                            x: config.margin_left + 10.0,
-                            y: current_y,
-                            width: 30.0,
-                            height: font_size * config.line_height,
-                        },
+                    let prefix = if *ordered { format!("{}. ", idx + 1) } else { "• ".to_string() };
+                    pages.last_mut().unwrap().elements.push(LayoutElement {
+                        rect: Rect { x: x_offset + 10.0, y: current_y, width: 30.0, height: font_size * config.line_height },
                         element_type: LayoutElementType::Text {
-                            content: prefix,
-                            font_size,
-                            bold: false,
-                            italic: false,
-                            monospace: false,
+                            content: prefix, font_size, bold: false, italic: false, monospace: false,
                         },
-                    };
-                    pages.last_mut().unwrap().elements.push(prefix_element);
+                    });
 
-                    // Render the list item content
                     let mut item_height = font_size * config.line_height;
                     for item_block in item_blocks {
                         if let Block::Paragraph(inlines) = item_block {
                             let text_runs = build_text_runs(inlines, font_size);
-
-                            // Calculate actual height for list item text
-                            let text_height = calculate_text_height(
-                                &text_runs,
-                                font_size,
-                                content_width - 40.0,
-                                config.line_height,
-                            );
+                            let text_height = calculate_text_height(&text_runs, font_size, col_width - 40.0, config.line_height);
                             item_height = item_height.max(text_height);
-
-                            let element = LayoutElement {
-                                rect: Rect {
-                                    x: config.margin_left + 40.0,
-                                    y: current_y,
-                                    width: content_width - 40.0,
-                                    height: text_height,
-                                },
+                            pages.last_mut().unwrap().elements.push(LayoutElement {
+                                rect: Rect { x: x_offset + 40.0, y: current_y, width: col_width - 40.0, height: text_height },
                                 element_type: LayoutElementType::TextRun(text_runs),
-                            };
-                            pages.last_mut().unwrap().elements.push(element);
+                            });
                         }
                     }
-
                     current_y += item_height + 4.0;
-
-                    // Check if we need a new page
                     if current_y > config.page_height - config.margin_bottom {
                         pages.push(Page::new());
                         current_y = config.margin_top;
                     }
                 }
-
-                current_y += 6.0; // Extra spacing after list
+                current_y += 6.0;
             }
             Block::Blockquote(blocks) => {
-                // Add a visual indicator for blockquote
                 let font_size = 12.0;
-
                 for block in blocks {
                     if let Block::Paragraph(inlines) = block {
                         let text_runs = build_text_runs(inlines, font_size);
-
-                        // Calculate actual height for blockquote text
-                        let text_height = calculate_text_height(
-                            &text_runs,
-                            font_size,
-                            content_width - 40.0,
-                            config.line_height,
-                        );
-
-                        let element = LayoutElement {
-                            rect: Rect {
-                                x: config.margin_left + 20.0,
-                                y: current_y,
-                                width: content_width - 40.0,
-                                height: text_height,
-                            },
+                        let text_height = calculate_text_height(&text_runs, font_size, col_width - 40.0, config.line_height);
+                        pages.last_mut().unwrap().elements.push(LayoutElement {
+                            rect: Rect { x: x_offset + 20.0, y: current_y, width: col_width - 40.0, height: text_height },
                             element_type: LayoutElementType::TextRun(text_runs),
-                        };
-                        pages.last_mut().unwrap().elements.push(element);
+                        });
                         current_y += text_height + 4.0;
                     }
-
-                    // Check if we need a new page
                     if current_y > config.page_height - config.margin_bottom {
                         pages.push(Page::new());
                         current_y = config.margin_top;
                     }
                 }
-
-                current_y += 8.0; // Extra spacing after blockquote
+                current_y += 8.0;
             }
             Block::HorizontalRule => {
-                let element = LayoutElement {
-                    rect: Rect {
-                        x: config.margin_left,
-                        y: current_y,
-                        width: content_width,
-                        height: 2.0,
-                    },
+                pages.last_mut().unwrap().elements.push(LayoutElement {
+                    rect: Rect { x: x_offset, y: current_y, width: col_width, height: 2.0 },
                     element_type: LayoutElementType::HorizontalRule,
-                };
-                pages.last_mut().unwrap().elements.push(element);
-                current_y += 20.0; // Spacing after horizontal rule
-
-                // Check if we need a new page
+                });
+                current_y += 20.0;
                 if current_y > config.page_height - config.margin_bottom {
                     pages.push(Page::new());
                     current_y = config.margin_top;
@@ -375,122 +288,117 @@ pub fn layout_document(document: &Document, config: LayoutConfig) -> Layout {
             Block::Table { headers, rows } => {
                 let font_size = 10.0;
                 let cell_padding = 4.0;
-                let border_width = 1.0;
+                let border = 0.5_f32;
 
-                // Calculate column widths (equal width for simplicity)
                 let num_columns = headers.len().max(
                     rows.iter().map(|r| r.len()).max().unwrap_or(0)
                 );
+                if num_columns == 0 { continue; }
 
-                if num_columns == 0 {
-                    continue;
-                }
+                let table_x = x_offset + 10.0;
+                let table_width = col_width - 20.0;
+                let col_w = table_width / num_columns as f32;
 
-                let table_width = content_width - 20.0;
-                let column_width = table_width / num_columns as f32;
-
-                // Render header row
-                let mut x_offset = config.margin_left + 10.0;
-                let mut max_row_height = font_size * config.line_height;
-
-                for header_cell in headers.iter() {
-                    let text_runs = build_text_runs(header_cell, font_size);
-
-                    // Calculate height for this cell
-                    let cell_height = calculate_text_height(
-                        &text_runs,
-                        font_size,
-                        column_width - cell_padding * 2.0,
-                        config.line_height,
-                    );
-                    max_row_height = max_row_height.max(cell_height);
-
-                    let element = LayoutElement {
-                        rect: Rect {
-                            x: x_offset + cell_padding,
-                            y: current_y + cell_padding,
-                            width: column_width - cell_padding * 2.0,
-                            height: cell_height,
-                        },
-                        element_type: LayoutElementType::TextRun(text_runs),
-                    };
-                    pages.last_mut().unwrap().elements.push(element);
-
-                    x_offset += column_width;
-                }
-
-                current_y += max_row_height + cell_padding * 2.0 + border_width;
-
-                // Render data rows
-                for row in rows {
-                    x_offset = config.margin_left + 10.0;
-                    let mut row_height = font_size * config.line_height;
-
-                    for cell in row.iter().take(num_columns) {
-                        let text_runs = build_text_runs(cell, font_size);
-
-                        // Calculate height for this cell
-                        let cell_height = calculate_text_height(
-                            &text_runs,
-                            font_size,
-                            column_width - cell_padding * 2.0,
-                            config.line_height,
-                        );
-                        row_height = row_height.max(cell_height);
-
-                        let element = LayoutElement {
-                            rect: Rect {
-                                x: x_offset + cell_padding,
-                                y: current_y + cell_padding,
-                                width: column_width - cell_padding * 2.0,
-                                height: cell_height,
-                            },
-                            element_type: LayoutElementType::TextRun(text_runs),
-                        };
-                        pages.last_mut().unwrap().elements.push(element);
-
-                        x_offset += column_width;
+                let emit_borders = |elements: &mut Vec<LayoutElement>, row_y: f32, box_h: f32, top: bool| {
+                    if top {
+                        elements.push(LayoutElement {
+                            rect: Rect { x: table_x, y: row_y, width: table_width, height: 0.0 },
+                            element_type: LayoutElementType::Line { thickness: border },
+                        });
                     }
+                    elements.push(LayoutElement {
+                        rect: Rect { x: table_x, y: row_y + box_h, width: table_width, height: 0.0 },
+                        element_type: LayoutElementType::Line { thickness: border },
+                    });
+                    for i in 0..=num_columns {
+                        let vx = table_x + i as f32 * col_w;
+                        elements.push(LayoutElement {
+                            rect: Rect { x: vx, y: row_y, width: 0.0, height: box_h },
+                            element_type: LayoutElementType::Line { thickness: border },
+                        });
+                    }
+                };
 
-                    current_y += row_height + cell_padding * 2.0 + border_width;
+                // Header row
+                let mut max_h = font_size * config.line_height;
+                for cell in headers.iter() {
+                    let runs = build_text_runs(cell, font_size);
+                    let h = calculate_text_height(&runs, font_size, col_w - cell_padding * 2.0, config.line_height);
+                    max_h = max_h.max(h);
+                }
+                let box_h = max_h + cell_padding * 2.0;
+                let mut cx = table_x;
+                for cell in headers.iter() {
+                    let mut runs = build_text_runs(cell, font_size);
+                    for run in runs.iter_mut() { run.bold = true; }
+                    pages.last_mut().unwrap().elements.push(LayoutElement {
+                        rect: Rect { x: cx + cell_padding, y: current_y + cell_padding, width: col_w - cell_padding * 2.0, height: max_h },
+                        element_type: LayoutElementType::TextRun(runs),
+                    });
+                    cx += col_w;
+                }
+                emit_borders(&mut pages.last_mut().unwrap().elements, current_y, box_h, true);
+                current_y += box_h;
 
-                    // Check if we need a new page
-                    if current_y > config.page_height - config.margin_bottom {
+                // Data rows
+                for row in rows {
+                    if current_y > config.page_height - config.margin_bottom - 30.0 {
                         pages.push(Page::new());
                         current_y = config.margin_top;
                     }
+                    let mut max_h = font_size * config.line_height;
+                    for cell in row.iter().take(num_columns) {
+                        let runs = build_text_runs(cell, font_size);
+                        let h = calculate_text_height(&runs, font_size, col_w - cell_padding * 2.0, config.line_height);
+                        max_h = max_h.max(h);
+                    }
+                    let box_h = max_h + cell_padding * 2.0;
+                    let mut cx = table_x;
+                    for cell in row.iter().take(num_columns) {
+                        let runs = build_text_runs(cell, font_size);
+                        pages.last_mut().unwrap().elements.push(LayoutElement {
+                            rect: Rect { x: cx + cell_padding, y: current_y + cell_padding, width: col_w - cell_padding * 2.0, height: max_h },
+                            element_type: LayoutElementType::TextRun(runs),
+                        });
+                        cx += col_w;
+                    }
+                    emit_borders(&mut pages.last_mut().unwrap().elements, current_y, box_h, false);
+                    current_y += box_h;
                 }
-
-                current_y += 10.0; // Extra spacing after table
+                current_y += 10.0;
             }
             Block::Image { url, alt } => {
-                // Layout image block
-                let image_height = 300.0; // Default max height for block images
-                let element = LayoutElement {
-                    rect: Rect {
-                        x: config.margin_left,
-                        y: current_y,
-                        width: content_width,
-                        height: image_height,
-                    },
-                    element_type: LayoutElementType::Image {
-                        path: url.clone(),
-                        alt: alt.clone(),
-                    },
-                };
-                pages.last_mut().unwrap().elements.push(element);
-                current_y += image_height + 20.0; // Extra spacing after image
+                let image_height = 300.0;
+                pages.last_mut().unwrap().elements.push(LayoutElement {
+                    rect: Rect { x: x_offset, y: current_y, width: col_width, height: image_height },
+                    element_type: LayoutElementType::Image { path: url.clone(), alt: alt.clone() },
+                });
+                current_y += image_height + 20.0;
+            }
+            Block::Columns { columns } => {
+                let num_cols = columns.len().max(1);
+                let gap = 10.0;
+                let total_gap = gap * (num_cols.saturating_sub(1)) as f32;
+                let each_col_w = (col_width - total_gap) / num_cols as f32;
+
+                let mut max_y = current_y;
+                for (i, col_blocks) in columns.iter().enumerate() {
+                    let col_x = x_offset + i as f32 * (each_col_w + gap);
+                    let fy = layout_blocks_with_offset(col_blocks, config, col_x, each_col_w, current_y, pages);
+                    max_y = max_y.max(fy);
+                }
+                current_y = max_y + 10.0;
             }
         }
 
-        // Check if we need a new page
+        // Page break check after each block
         if current_y > config.page_height - config.margin_bottom {
             pages.push(Page::new());
             current_y = config.margin_top;
         }
     }
 
-    Layout { pages, config }
+    current_y
 }
 
 /// Extract plain text from inline elements (simplified for now)

@@ -367,6 +367,18 @@ pub fn render_to_pdf(document: &Document, base_dir: Option<PathBuf>) -> Result<V
                     };
                     current_layer.add_line(line);
                 }
+                LayoutElementType::Line { thickness } => {
+                    current_layer.set_outline_thickness(*thickness);
+                    let line = printpdf::Line {
+                        points: vec![
+                            (Point::new(Mm(element.rect.x / 72.0 * 25.4), Mm((config.page_height - element.rect.y) / 72.0 * 25.4)), false),
+                            (Point::new(Mm((element.rect.x + element.rect.width) / 72.0 * 25.4), Mm((config.page_height - element.rect.y - element.rect.height) / 72.0 * 25.4)), false),
+                        ],
+                        is_closed: false,
+                    };
+                    current_layer.add_line(line);
+                    current_layer.set_outline_thickness(0.5); // reset
+                }
                 LayoutElementType::Image { path, alt } => {
                     // Try to load and embed the image
                     if let Ok(img) = load_image(path, base_dir.as_deref()) {

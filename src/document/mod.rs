@@ -13,6 +13,13 @@ pub fn build_document(events: Vec<Event>) -> Document {
     builder.build()
 }
 
+/// Tracks what kind of `<div>` we're inside
+enum DivKind {
+    FlexContainer,
+    Column,
+    Plain,
+}
+
 struct DocumentBuilder {
     blocks: Vec<Block>,
     current_paragraph: Vec<Inline>,
@@ -34,6 +41,12 @@ struct DocumentBuilder {
     in_table_head: bool,
     current_image_url: Option<String>,
     current_image_alt: String,
+    // HTML div column tracking
+    div_stack: Vec<DivKind>,
+    column_buffer: Vec<Block>,
+    pending_columns: Vec<Vec<Block>>,
+    // Inline HTML style tracking
+    inline_html_stack: Vec<String>,
 }
 
 impl DocumentBuilder {
@@ -59,6 +72,33 @@ impl DocumentBuilder {
             in_table_head: false,
             current_image_url: None,
             current_image_alt: String::new(),
+            div_stack: Vec::new(),
+            column_buffer: Vec::new(),
+            pending_columns: Vec::new(),
+            inline_html_stack: Vec::new(),
+        }
+    }
+
+    /// Route a completed block to the correct destination.
+    fn push_block(&mut self, block: Block) {
+        if self.in_blockquote {
+            self.blockquote_blocks.push(block);
+        } else if self.div_stack.iter().any(|d| matches!(d, DivKind::Column)) {
+            self.column_buffer.push(block);
+        } else {
+            self.blocks.push(block);
+        }
+    }
+
+    /// Merge markdown-level style flags with any open inline HTML tags.
+    fn effective_style(&self) -> InlineStyle {
+        InlineStyle {
+            emphasis: self.in_emphasis
+                || self.inline_html_stack.iter().any(|t| t == "i" || t == "em"),
+            strong: self.in_strong
+                || self.inline_html_stack.iter().any(|t| t == "b" || t == "strong"),
+            code: self.in_code
+                || self.inline_html_stack.iter().any(|t| t == "code"),
         }
     }
 
@@ -94,9 +134,7 @@ impl DocumentBuilder {
                         self.current_list_items.clear();
                         self.in_ordered_list = first_item.is_some();
                     }
-                    Tag::Item => {
-                        // Start a new list item
-                    }
+                    Tag::Item => {}
                     Tag::BlockQuote { .. } => {
                         self.blockquote_blocks.clear();
                         self.in_blockquote = true;
@@ -124,7 +162,7 @@ impl DocumentBuilder {
                 End(tag_end) => match tag_end {
                     TagEnd::Heading(_) => {
                         let inlines = std::mem::take(&mut self.current_paragraph);
-                        self.blocks.push(Block::Heading {
+                        self.push_block(Block::Heading {
                             level: self.heading_level,
                             content: inlines,
                         });
@@ -133,11 +171,7 @@ impl DocumentBuilder {
                     TagEnd::Paragraph => {
                         let inlines = std::mem::take(&mut self.current_paragraph);
                         if !inlines.is_empty() {
-                            if self.in_blockquote {
-                                self.blockquote_blocks.push(Block::Paragraph(inlines));
-                            } else {
-                                self.blocks.push(Block::Paragraph(inlines));
-                            }
+                            self.push_block(Block::Paragraph(inlines));
                         }
                     }
                     TagEnd::Emphasis => {
@@ -149,19 +183,18 @@ impl DocumentBuilder {
                     TagEnd::CodeBlock => {
                         let code = std::mem::take(&mut self.current_code_block);
                         let language = self.code_block_language.take();
-                        self.blocks.push(Block::CodeBlock { language, code });
+                        self.push_block(Block::CodeBlock { language, code });
                     }
                     TagEnd::List(_) => {
                         let items = std::mem::take(&mut self.current_list_items);
                         if !items.is_empty() {
-                            self.blocks.push(Block::List {
+                            self.push_block(Block::List {
                                 ordered: self.in_ordered_list,
                                 items,
                             });
                         }
                     }
                     TagEnd::Item => {
-                        // For simplicity, treat each list item as a paragraph
                         let inlines = std::mem::take(&mut self.current_paragraph);
                         if !inlines.is_empty() {
                             self.current_list_items.push(vec![Block::Paragraph(inlines)]);
@@ -169,20 +202,26 @@ impl DocumentBuilder {
                     }
                     TagEnd::BlockQuote(_) => {
                         let blocks = std::mem::take(&mut self.blockquote_blocks);
+                        self.in_blockquote = false; // must be before push_block
                         if !blocks.is_empty() {
-                            self.blocks.push(Block::Blockquote(blocks));
+                            self.push_block(Block::Blockquote(blocks));
                         }
-                        self.in_blockquote = false;
                     }
                     TagEnd::Table => {
                         let headers = std::mem::take(&mut self.table_headers);
                         let rows = std::mem::take(&mut self.table_rows);
                         if !headers.is_empty() {
-                            self.blocks.push(Block::Table { headers, rows });
+                            self.push_block(Block::Table { headers, rows });
                         }
                         self.in_table = false;
                     }
                     TagEnd::TableHead => {
+                        // pulldown-cmark puts header cells directly inside TableHead
+                        // (no TableRow wrapper), so flush current_table_row here.
+                        let row = std::mem::take(&mut self.current_table_row);
+                        if !row.is_empty() {
+                            self.table_headers = row;
+                        }
                         self.in_table_head = false;
                     }
                     TagEnd::TableRow => {
@@ -200,7 +239,6 @@ impl DocumentBuilder {
                         if !cell.is_empty() {
                             self.current_table_row.push(cell);
                         } else {
-                            // Empty cell
                             self.current_table_row.push(Vec::new());
                         }
                     }
@@ -214,17 +252,11 @@ impl DocumentBuilder {
                 },
                 Text(text) => {
                     if !self.current_code_block.is_empty() || self.code_block_language.is_some() {
-                        // Accumulate code block content
                         self.current_code_block.push_str(&text);
                     } else if self.current_image_url.is_some() {
-                        // Accumulate image alt text
                         self.current_image_alt.push_str(&text);
                     } else {
-                        let style = InlineStyle {
-                            emphasis: self.in_emphasis,
-                            strong: self.in_strong,
-                            code: self.in_code,
-                        };
+                        let style = self.effective_style();
                         self.current_paragraph.push(Inline::Text {
                             content: text.to_string(),
                             style,
@@ -238,7 +270,70 @@ impl DocumentBuilder {
                     self.current_paragraph.push(Inline::Break);
                 }
                 Rule => {
-                    self.blocks.push(Block::HorizontalRule);
+                    self.push_block(Block::HorizontalRule);
+                }
+                Html(html) => {
+                    let s = html.trim();
+                    // <br> anywhere in a block context
+                    if is_br_tag(s) {
+                        self.current_paragraph.push(Inline::Break);
+                    } else if s.starts_with("</div") || s.starts_with("</DIV") {
+                        match self.div_stack.pop() {
+                            Some(DivKind::Column) => {
+                                let col = std::mem::take(&mut self.column_buffer);
+                                self.pending_columns.push(col);
+                            }
+                            Some(DivKind::FlexContainer) => {
+                                let cols = std::mem::take(&mut self.pending_columns);
+                                if !cols.is_empty() {
+                                    self.push_block(Block::Columns { columns: cols });
+                                }
+                            }
+                            _ => {}
+                        }
+                    } else if s.starts_with("<div") || s.starts_with("<DIV") {
+                        if html_style_has_flex(s) {
+                            self.div_stack.push(DivKind::FlexContainer);
+                            self.pending_columns.clear();
+                        } else if self.div_stack.iter().rev().any(|d| matches!(d, DivKind::FlexContainer)) {
+                            self.div_stack.push(DivKind::Column);
+                            self.column_buffer.clear();
+                        } else {
+                            self.div_stack.push(DivKind::Plain);
+                        }
+                    }
+                    // All other HTML block tags are silently ignored
+                }
+                InlineHtml(html) => {
+                    let s = html.trim();
+                    if is_br_tag(s) {
+                        self.current_paragraph.push(Inline::Break);
+                    } else if s.starts_with("</") {
+                        // Closing inline tag — pop from stack
+                        let name = s
+                            .trim_start_matches("</")
+                            .trim_end_matches('>')
+                            .trim()
+                            .to_lowercase();
+                        if let Some(pos) = self.inline_html_stack.iter().rposition(|t| t == &name) {
+                            self.inline_html_stack.remove(pos);
+                        }
+                    } else if s.starts_with('<') && !s.starts_with("<!--") {
+                        // Opening inline tag
+                        let inner = s
+                            .trim_start_matches('<')
+                            .trim_end_matches('>')
+                            .trim_end_matches('/');
+                        let name = inner
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or("")
+                            .to_lowercase();
+                        if matches!(name.as_str(), "b" | "strong" | "i" | "em" | "code") {
+                            self.inline_html_stack.push(name);
+                        }
+                        // <u>, <s>, <del>, <sup>, <sub>, <mark> etc. — not supported
+                    }
                 }
                 _ => {}
             }
@@ -250,4 +345,27 @@ impl DocumentBuilder {
             blocks: self.blocks,
         }
     }
+}
+
+/// Returns true for `<br>`, `<br/>`, `<br />` (case-insensitive).
+fn is_br_tag(s: &str) -> bool {
+    let lower = s.to_lowercase();
+    lower == "<br>" || lower == "<br/>" || lower == "<br />"
+}
+
+/// Returns true if the `<div>` tag's style indicates a flex/grid column container.
+fn html_style_has_flex(tag: &str) -> bool {
+    if let Some(p) = tag.find("style=") {
+        let rest = &tag[p + 6..];
+        let q = rest.chars().next().unwrap_or('"');
+        if let Some(end) = rest[1..].find(q) {
+            let style = &rest[1..=end];
+            return style.contains("display:flex")
+                || style.contains("display: flex")
+                || style.contains("display:grid")
+                || style.contains("display: grid")
+                || style.contains("column-count");
+        }
+    }
+    false
 }
