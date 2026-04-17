@@ -1,0 +1,8 @@
+[
+  {
+    "filename": "image-test.md",
+    "github": "/Users/anhobden/Documents/GitHub/MS2PDF/tests/visual-comparison/outputs/images/github/image-test.png",
+    "md2pdf": "/Users/anhobden/Documents/GitHub/MS2PDF/tests/visual-comparison/outputs/images/md2pdf/image-test.png",
+    "success": true
+  }
+]

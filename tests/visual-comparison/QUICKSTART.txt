@@ -1,0 +1,113 @@
+╔═══════════════════════════════════════════════════════════════════════╗
+║         md2pdf Visual Comparison Test Suite - Quick Start            ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+SETUP (One-time)
+────────────────────────────────────────────────────────────────────────
+1. Get Anthropic API key: https://console.anthropic.com/
+2. Set environment:
+   $ export ANTHROPIC_API_KEY=sk-ant-...
+   $ export GITHUB_TOKEN=ghp-...  # Optional, higher rate limits
+
+VERIFY INSTALLATION (Free - No API key needed)
+────────────────────────────────────────────────────────────────────────
+$ cd tests/visual-comparison
+$ npm run verify
+
+✓ Tests GitHub rendering, PDF generation, and image conversion
+✓ Generates sample outputs for manual inspection
+
+QUICK TEST (3 files, ~$0.50, 2-3 minutes)
+────────────────────────────────────────────────────────────────────────
+$ npm run quick-test
+
+✓ Tests sample.md, full-test.md, image-test.md
+✓ Generates reports to validate LLM categorization
+✓ View: outputs/reports/comparison-results.html
+
+FULL SUITE (71 files, ~$10-12, 30-60 minutes)
+────────────────────────────────────────────────────────────────────────
+$ npm test
+
+✓ Processes all markdown files in examples/
+✓ Comprehensive reports with top issues
+✓ Establishes quality baseline
+
+CUSTOM RUNS
+────────────────────────────────────────────────────────────────────────
+# Single file
+$ npm test -- --filter="examples/sample.md"
+
+# Subset pattern
+$ npm test -- --filter="examples/tests/*.md"
+
+# Force fresh render (ignore cache)
+$ npm test -- --no-cache
+
+# Adjust concurrency (default: 5)
+$ npm test -- --concurrency=10
+
+# Higher resolution images (default: 150)
+$ npm test -- --dpi=300
+
+VIEW RESULTS
+────────────────────────────────────────────────────────────────────────
+Interactive HTML:  outputs/reports/comparison-results.html
+Summary Markdown:  outputs/reports/comparison-results.md
+Structured JSON:   outputs/reports/comparison-results.json
+
+OUTPUTS
+────────────────────────────────────────────────────────────────────────
+outputs/
+├── pdfs/              Generated PDFs from md2pdf
+├── images/
+│   ├── github/       GitHub's official renderings
+│   └── md2pdf/       PDF page screenshots
+└── reports/          JSON, HTML, and Markdown reports
+
+ISSUE CATEGORIES
+────────────────────────────────────────────────────────────────────────
+ACCEPTABLE         Minor font/spacing/color differences
+RENDERING_ISSUE    Bugs in md2pdf (missing text, broken layout)
+UNSUPPORTED        Features not yet implemented
+
+HELP & DOCS
+────────────────────────────────────────────────────────────────────────
+$ node runner.mjs --help           Full CLI documentation
+$ cat README.md                    Complete usage guide
+$ cat IMPLEMENTATION.md            Technical architecture
+$ cat SUMMARY.md                   Implementation overview
+
+TROUBLESHOOTING
+────────────────────────────────────────────────────────────────────────
+"ANTHROPIC_API_KEY not found"     → export ANTHROPIC_API_KEY=...
+"pdftoppm not found"               → brew install poppler
+"GitHub rate limit"                → export GITHUB_TOKEN=...
+"Playwright browser missing"       → npm run install-browsers
+
+COST CONTROL
+────────────────────────────────────────────────────────────────────────
+• Start with npm run quick-test (~$0.50)
+• Use --filter for specific subsets
+• Caching is enabled by default (skip with --no-cache)
+• Lower concurrency reduces rate: --concurrency=3
+
+RECOMMENDED WORKFLOW
+────────────────────────────────────────────────────────────────────────
+1. npm run verify              # Validate setup (free)
+2. npm run quick-test          # Test 3 files (~$0.50)
+3. Review HTML report          # Check categorization quality
+4. npm test                    # Run full suite (~$10-12)
+5. Fix top rendering issues    # Based on report
+6. Re-run for regression       # Track improvements
+
+FILES CREATED
+────────────────────────────────────────────────────────────────────────
+Core:        runner.mjs, github-renderer.mjs, pdf-generator.mjs,
+             image-converter.mjs, llm-comparator.mjs, reporter.mjs
+Utils:       verify.mjs, quick-test.mjs
+Docs:        README.md, IMPLEMENTATION.md, SUMMARY.md, QUICKSTART.txt
+Config:      package.json, .env.example, .gitignore
+
+STATUS: ✅ Ready to run
+────────────────────────────────────────────────────────────────────────

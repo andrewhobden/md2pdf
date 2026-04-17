@@ -188,6 +188,8 @@ pub fn render_to_pdf(document: &Document, base_dir: Option<PathBuf>) -> Result<V
                     let line_height = 14.4; // 12pt * 1.2 line height
 
                     for run in runs {
+                        // NEW APPROACH: Render each run independently with explicit positioning
+                        // This bypasses printpdf's whitespace trimming issue
                         let selected_font = select_font(
                             run.bold,
                             run.italic,
@@ -199,163 +201,45 @@ pub fn render_to_pdf(document: &Document, base_dir: Option<PathBuf>) -> Result<V
                             &font_mono,
                         );
 
-                        let char_width_factor = if run.monospace {
-                            0.6
-                        } else if run.bold {
-                            0.55
-                        } else {
-                            0.52
-                        };
+                        // CHARACTER-LEVEL RENDERING: Render each character individually with explicit positioning
+                        // This is the only way to bypass printpdf's aggressive whitespace trimming
 
-                        // Accumulate text for current line to render as single string
-                        let mut line_text = String::new();
-                        let mut line_start_x = x_offset;
-                        let mut line_start_y = current_y;
-                        let mut render_x = x_offset;  // Track where to actually render (after leading spaces)
-                        let at_line_start = x_offset == element.rect.x;  // Check if we're at the very start of a line
-
-                        // Split text into words for wrapping
-                        let words: Vec<&str> = run.content.split_inclusive(|c: char| c.is_whitespace()).collect();
-
-                        for word in words {
-                            // Calculate word width using exact font metrics
-                            let word_width = calculate_word_width_exact(word, run.font_size, run.monospace);
-
-                            // Check if word fits on current line
-                            if x_offset + word_width > max_x && x_offset > element.rect.x {
-                                // Render accumulated text for current line
-                                if !line_text.is_empty() {
-                                    // Only trim leading spaces if at the very start of a line (printpdf trims them)
-                                    let text_to_render = if at_line_start {
-                                        line_text.trim_start()
-                                    } else {
-                                        line_text.as_str()
-                                    };
-
-                                    if !text_to_render.is_empty() {
-                                        let x_mm = Mm(render_x / 72.0 * 25.4);
-                                        let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
-
-                                        current_layer.use_text(
-                                            text_to_render.to_string(),
-                                            run.font_size,
-                                            x_mm,
-                                            y_mm,
-                                            &selected_font,
-                                        );
-                                    }
-                                    line_text.clear();
-                                }
-
-                                // Wrap to next line
-                                x_offset = element.rect.x;
-                                current_y += line_height;
-                                line_start_x = x_offset;
-                                line_start_y = current_y;
-                                render_x = x_offset;
-                            } else if x_offset + word_width > max_x && x_offset == element.rect.x {
-                                // Word is too long to fit even at line start - force break
-                                // This prevents text from going offscreen
-                                if !line_text.is_empty() {
-                                    let text_to_render = if at_line_start {
-                                        line_text.trim_start()
-                                    } else {
-                                        line_text.as_str()
-                                    };
-                                    if !text_to_render.is_empty() {
-                                        let x_mm = Mm(render_x / 72.0 * 25.4);
-                                        let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
-
-                                        current_layer.use_text(
-                                            text_to_render.to_string(),
-                                            run.font_size,
-                                            x_mm,
-                                            y_mm,
-                                            &selected_font,
-                                        );
-                                    }
-                                    line_text.clear();
-
-                                    // Move to next line for the long word
-                                    x_offset = element.rect.x;
-                                    current_y += line_height;
-                                    line_start_x = x_offset;
-                                    line_start_y = current_y;
-                                    render_x = x_offset;
-                                }
-                                // Render the long word even if it overflows (better than skipping it)
-                                // but truncate if necessary
-                                let available_width = max_x - x_offset;
-                                if word_width > available_width * 2.0 {
-                                    // Word is extremely long - truncate with ellipsis
-                                    let mut truncated = String::new();
-                                    let mut current_width = 0.0;
-                                    let ellipsis_width = calculate_word_width_exact("...", run.font_size, run.monospace);
-
-                                    for ch in word.chars() {
-                                        let ch_width = calculate_word_width_exact(&ch.to_string(), run.font_size, run.monospace);
-                                        if current_width + ch_width + ellipsis_width > available_width {
-                                            truncated.push_str("...");
-                                            break;
-                                        }
-                                        truncated.push(ch);
-                                        current_width += ch_width;
-                                    }
-
-                                    let x_mm = Mm(x_offset / 72.0 * 25.4);
-                                    let y_mm = Mm((config.page_height - current_y - run.font_size) / 72.0 * 25.4);
-                                    current_layer.use_text(
-                                        truncated,
-                                        run.font_size,
-                                        x_mm,
-                                        y_mm,
-                                        &selected_font,
-                                    );
-
-                                    // Move to next line
-                                    x_offset = element.rect.x;
-                                    current_y += line_height;
-                                    line_start_x = x_offset;
-                                    line_start_y = current_y;
-                                    render_x = x_offset;
-                                    continue; // Skip adding to line_text
-                                }
-                            }
-
-                            // Update render position if this is a leading space
-                            if line_text.is_empty() && word.chars().all(|c| c.is_whitespace()) {
-                                render_x = x_offset + word_width;
-                            }
-
-                            // Add word to current line
-                            line_text.push_str(word);
-                            x_offset += word_width;
-                        }
-
-                        // Render any remaining text for this run
-                        if !line_text.is_empty() {
-                            // Only trim leading spaces if at the very start of a line (printpdf trims them)
-                            let text_to_render = if at_line_start {
-                                line_text.trim_start()
+                        for ch in run.content.chars() {
+                            // Check for line wrapping before rendering
+                            let char_width = if ch.is_whitespace() {
+                                calculate_word_width_exact(" ", run.font_size, run.monospace)
                             } else {
-                                line_text.as_str()
+                                calculate_word_width_exact(&ch.to_string(), run.font_size, run.monospace)
                             };
 
-                            if !text_to_render.is_empty() {
-                                let x_mm = Mm(render_x / 72.0 * 25.4);
-                                let y_mm = Mm((config.page_height - line_start_y - run.font_size) / 72.0 * 25.4);
+                            if x_offset + char_width > max_x && x_offset > element.rect.x && !ch.is_whitespace() {
+                                // Wrap to next line (don't wrap on space character itself)
+                                x_offset = element.rect.x;
+                                current_y += line_height;
+                            }
+
+                            if ch.is_whitespace() {
+                                // Just advance position for spaces
+                                x_offset += char_width;
+                            } else {
+                                // Render non-whitespace character
+                                let x_mm = Mm(x_offset / 72.0 * 25.4);
+                                let y_mm = Mm((config.page_height - current_y - run.font_size) / 72.0 * 25.4);
 
                                 current_layer.use_text(
-                                    text_to_render.to_string(),
+                                    ch.to_string(),
                                     run.font_size,
                                     x_mm,
                                     y_mm,
                                     &selected_font,
                                 );
+
+                                // Advance position by character width
+                                x_offset += char_width;
                             }
                         }
-                    }
-                }
+                    } // end for run in runs
+                } // end TextRun match arm
                 LayoutElementType::HorizontalRule => {
                     // Draw a horizontal line
                     let line = printpdf::Line {

@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Environment
+.env
+
+# Outputs
+outputs/pdfs/
+outputs/images/
+outputs/reports/
+
+# Keep output directory structure
+!outputs/.gitkeep
+!outputs/pdfs/.gitkeep
+!outputs/images/.gitkeep
+!outputs/images/github/.gitkeep
+!outputs/images/md2pdf/.gitkeep
+!outputs/reports/.gitkeep
